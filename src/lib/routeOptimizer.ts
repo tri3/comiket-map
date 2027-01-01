@@ -108,9 +108,9 @@ function buildUnifiedAisleGraph(): AisleGraph {
 
   // --- East Galleria & real Comiket West<->East outdoor crosswalk route ---
   // (West 1 -> Prayer room -> SE along road -> West 2 Gate crosswalk -> NW on East side -> East Terminal -> East 1)
-  const [galE3X, galE3Y] = eastToUnified(48, -22);
-  const [galE2X, galE2Y] = eastToUnified(138, -22);
-  const [galE1X, galE1Y] = eastToUnified(220, -22);
+  const [galE3X, galE3Y] = eastToUnified(48, -34);
+  const [galE2X, galE2Y] = eastToUnified(138, -34);
+  const [galE1X, galE1Y] = eastToUnified(220, -34);
   const galE3 = getOrAdd(galE3X, galE3Y);
   const galE2 = getOrAdd(galE2X, galE2Y);
   const galE1 = getOrAdd(galE1X, galE1Y);
@@ -136,7 +136,7 @@ function buildUnifiedAisleGraph(): AisleGraph {
   const w1InnerSidewalk = getOrAdd(-14, 52);
 
   // --- Route ③ (東 → 西・南) & Route ⑩ (南 → 東): exact centerline of 西・東 連絡ブリッジ + 2F concourse ---
-  const akadamaCorner = getOrAdd(-150, -67);
+  const akadamaCorner = getOrAdd(-150, -79);
   const bridgeEast = getOrAdd(-150, -84);
   const bridgeMid = getOrAdd(-110, -108);
   const bridgeWest = getOrAdd(-70, -133);
