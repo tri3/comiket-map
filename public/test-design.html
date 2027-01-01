@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>コミケ巡回マップ — テスト確認ページ（学術情報デザイン版）</title>
+    <style>
+      /*
+        名古屋大学 高等教育研究センター『研究を視覚的に伝える 学術情報デザインの基礎』準拠
+        - 3色原則: ベース(白/薄灰 70%) / メイン(濃紺 #1b365d 25%) / アクセント(朱橙 #d95f02 5%)
+        - CUD(カラーユニバーサルデザイン): 赤×緑の併用を避け、青×橙＋明度差＋記号ラベルで識別
+        - 整列・近接・余白: 左基準線・広い余白・装飾排除・0基準のフラット棒グラフ
+      */
+      :root {
+        --base-bg: #f6f7f9;
+        --surface: #ffffff;
+        --ink: #1f2937;
+        --ink-muted: #4b5563;
+        --rule: #d1d5db;
+        --rule-strong: #9ca3af;
+        --main: #1b365d;
+        --main-soft: #eef2f7;
+        --accent: #d95f02;
+        --accent-soft: #fff4eb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--base-bg);
+        color: var(--ink);
+        font-family: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+        font-size: 15px;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .page {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 36px 24px 72px;
+      }
+
+      /* Header: strong left alignment, clear hierarchy, no heavy gradients */
+      .doc-header {
+        border-top: 5px solid var(--main);
+        background: var(--surface);
+        padding: 28px 32px 24px;
+        border-bottom: 1px solid var(--rule);
+        margin-bottom: 32px;
+      }
+
+      .kicker {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--main);
+        margin-bottom: 6px;
+      }
+
+      .header-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.35;
+        font-weight: 700;
+        color: var(--main);
+      }
+
+      .lead {
+        margin: 10px 0 0;
+        font-size: 14px;
+        color: var(--ink-muted);
+        max-width: 64ch;
+      }
+
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      /* Buttons: crisp hairline + solid primary, >= 44px touch targets */
+      .btn {
+        min-height: 44px;
+        padding: 10px 18px;
+        border-radius: 4px;
+        border: 1.5px solid var(--main);
+        background: var(--surface);
+        color: var(--main);
+        font-size: 14px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .btn:hover {
+        background: var(--main-soft);
+      }
+
+      .btn-primary {
+        background: var(--main);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover {
+        background: #142947;
+      }
+
+      .btn-accent {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-accent:hover {
+        background: #b84f00;
+      }
+
+      /* Section structure with generous whitespace */
+      section {
+        background: var(--surface);
+        border: 1px solid var(--rule);
+        padding: 28px 32px;
+        margin-bottom: 28px;
+      }
+
+      .sec-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 2px solid var(--main);
+        padding-bottom: 10px;
+        margin-bottom: 20px;
+      }
+
+      .sec-num {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.06em;
+        margin-right: 8px;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--main);
+      }
+
+      .summary-pill {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--main);
+        background: var(--main-soft);
+        padding: 4px 12px;
+        border-radius: 3px;
+      }
+
+      /* 3-point summary strip (key message first) */
+      .principles-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 20px;
+      }
+
+      .principle {
+        border-left: 3px solid var(--main);
+        padding-left: 14px;
+      }
+
+      .principle-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--accent);
+        margin-bottom: 2px;
+      }
+
+      .principle-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+        margin-bottom: 4px;
+      }
+
+      .principle-body {
+        font-size: 13px;
+        color: var(--ink-muted);
+        margin: 0;
+      }
+
+      /* Zero-baseline flat bar charts (Before / After) */
+      .chart-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 28px;
+      }
+
+      .chart-box h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        color: var(--ink);
+      }
+
+      .chart-sub {
+        margin: 0 0 14px;
+        font-size: 12.5px;
+        color: var(--ink-muted);
+      }
+
+      .bar-row {
+        display: grid;
+        grid-template-columns: 84px 1fr 86px;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .bar-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .bar-track {
+        height: 22px;
+        background: var(--main-soft);
+        border-left: 2px solid var(--ink); /* explicit 0-baseline axis */
+        position: relative;
+      }
+
+      .bar-fill {
+        height: 100%;
+      }
+
+      .bar-before {
+        background: #9ca3af;
+      }
+
+      .bar-after {
+        background: var(--main);
+      }
+
+      .bar-val {
+        font-size: 13px;
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bar-val-accent {
+        color: var(--accent);
+      }
+
+      .axis-note {
+        font-size: 11.5px;
+        color: var(--ink-muted);
+        margin-top: 6px;
+      }
+
+      /* Checklist: crisp table-like rows with CUD status buttons (symbol + text + lightness) */
+      .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin-bottom: 20px;
+      }
+
+      .field label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--main);
+        margin-bottom: 4px;
+      }
+
+      input[type="text"],
+      textarea {
+        width: 100%;
+        font-family: inherit;
+        font-size: 14px;
+        color: var(--ink);
+        background: var(--surface);
+        border: 1px solid var(--rule-strong);
+        border-radius: 4px;
+        padding: 9px 12px;
+      }
+
+      input[type="text"]:focus,
+      textarea:focus {
+        outline: 2px solid var(--main);
+        outline-offset: 1px;
+      }
+
+      .check-row {
+        border-top: 1px solid var(--rule);
+        padding: 18px 0;
+      }
+
+      .check-row:last-child {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .check-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+
+      .check-title {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .check-desc {
+        font-size: 13px;
+        color: var(--ink-muted);
+        margin: 0 0 10px;
+      }
+
+      .status-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .st-btn {
+        min-height: 40px;
+        padding: 6px 12px;
+        border-radius: 4px;
+        border: 1.5px solid var(--rule-strong);
+        background: var(--surface);
+        color: var(--ink-muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      /* CUD-safe states: distinct lightness + shape prefix (・ / ○ / △ / ×) */
+      .st-btn.is-untested {
+        background: #f3f4f6;
+        border-color: #6b7280;
+        color: #1f2937;
+      }
+
+      .st-btn.is-ok {
+        background: var(--main);
+        border-color: var(--main);
+        color: #ffffff;
+      }
+
+      .st-btn.is-warn {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: #9a3412;
+      }
+
+      .st-btn.is-ng {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      .action-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 20px;
+      }
+
+      .toast {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--main);
+      }
+
+      /* Device width preview */
+      .vp-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      .vp-btn {
+        min-height: 42px;
+        padding: 8px 14px;
+        border-radius: 4px;
+        border: 1.5px solid var(--rule-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .vp-btn.active {
+        background: var(--main);
+        border-color: var(--main);
+        color: #ffffff;
+      }
+
+      .frame-stage {
+        background: var(--base-bg);
+        border: 1px solid var(--rule);
+        padding: 20px 12px;
+        display: flex;
+        justify-content: center;
+        overflow-x: auto;
+      }
+
+      iframe {
+        border: 2px solid var(--main);
+        border-radius: 18px;
+        background: #ffffff;
+        transition: width 0.2s ease, height 0.2s ease;
+      }
+
+      footer {
+        font-size: 12.5px;
+        color: var(--ink-muted);
+        border-top: 1px solid var(--rule);
+        padding-top: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      @media (max-width: 640px) {
+        .page { padding: 18px 12px 48px; }
+        .doc-header, section { padding: 20px 16px; }
+        h1 { font-size: 21px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="doc-header">
+        <div class="kicker">COMIKET PATROL MAP — VERIFICATION SHEET (v1.10)</div>
+        <div class="header-row">
+          <div>
+            <h1>コミケ巡回マップ 動作確認テストページ</h1>
+            <p class="lead">
+              壁際で数秒見てすぐしまえる「紙マップのような軽さ」を検証するための別口テストページです。
+              配色・余白・整列・0基準グラフは、名古屋大学高等教育研究センター『学術情報デザインの基礎』の原則に沿って整理しています。
+            </p>
+          </div>
+          <div class="header-actions">
+            <a class="btn btn-primary" href="/" target="_blank" rel="noopener">アプリ本体を開く</a>
+            <a class="btn" href="/check.html">従来の確認ページ</a>
+          </div>
+        </div>
+      </header>
+
+      <!-- 1. Design & Product Principles -->
+      <section>
+        <div class="sec-head">
+          <h2><span class="sec-num">01</span>確認のねらい（3つの基準）</h2>
+        </div>
+        <div class="principles-grid">
+          <div class="principle">
+            <div class="principle-label">SPEED / OFFLINE</div>
+            <div class="principle-title">立ち止まる時間を短くする</div>
+            <p class="principle-body">
+              自動案内ナビは置かず、壁に寄って数秒で次のホール・列を把握し、すぐスマホをしまえる軽さを優先します。
+            </p>
+          </div>
+          <div class="principle">
+            <div class="principle-label">FIRST-TIME UX</div>
+            <div class="principle-title">初回0件から迷わず試せる</div>
+            <p class="principle-body">
+              空起動時は「席をタップしてお気に入り登録しよう」の短い案内だけを表示し、1タップで登録・ルート生成できます。
+            </p>
+          </div>
+          <div class="principle">
+            <div class="principle-label">PRIVACY / CUD</div>
+            <div class="principle-title">端末ローカル保存＆見やすい配色</div>
+            <p class="principle-body">
+              個人お気に入りJSONは非同梱（404）。色だけに頼らず記号と明度差で状態を区別できるよう設計しています。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Measured Performance (Zero-baseline flat bars) -->
+      <section>
+        <div class="sec-head">
+          <h2><span class="sec-num">02</span>軽量化の実測結果（v1.8 → v1.10）</h2>
+          <span class="summary-pill">優先度1〜4 すべて実装済</span>
+        </div>
+        <div class="chart-grid">
+          <div class="chart-box">
+            <h3>起動時・テーマ切替時の同期スプライト生成数</h3>
+            <p class="chart-sub">フレーム1以外は100%オフライン遅延生成へ移行（84%削減）</p>
+            <div class="bar-row">
+              <div class="bar-label">v1.8 以前</div>
+              <div class="bar-track"><div class="bar-fill bar-before" style="width:100%"></div></div>
+              <div class="bar-val">約 775 枚</div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">v1.10 現在</div>
+              <div class="bar-track"><div class="bar-fill bar-after" style="width:15.7%"></div></div>
+              <div class="bar-val bar-val-accent">122 枚</div>
+            </div>
+            <div class="axis-note">※横軸は 0 基準（最大値 775 枚）</div>
+          </div>
+
+          <div class="chart-box">
+            <h3>アプリ本体 JS チャンク容量（gzip後）</h3>
+            <p class="chart-sub">MapLibre・React分離＋ドロワー遅延読込で更新再取得を91%削減</p>
+            <div class="bar-row">
+              <div class="bar-label">v1.8 以前</div>
+              <div class="bar-track"><div class="bar-fill bar-before" style="width:100%"></div></div>
+              <div class="bar-val">398.7 kB</div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">v1.10 現在</div>
+              <div class="bar-track"><div class="bar-fill bar-after" style="width:8.9%"></div></div>
+              <div class="bar-val bar-val-accent">35.6 kB</div>
+            </div>
+            <div class="axis-note">※横軸は 0 基準（最大値 398.7 kB）。別途 2.8秒自動オフライン切替＋GeoJSONキャッシュ導入済</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Verification Checklist -->
+      <section>
+        <div class="sec-head">
+          <h2><span class="sec-num">03</span>実機・ブラウザ確認チェック（全6項目）</h2>
+          <span id="summary-pill" class="summary-pill">確認OK 0 / 全6</span>
+        </div>
+
+        <div class="meta-grid">
+          <div class="field">
+            <label for="meta-device">確認端末・OS・ブラウザ</label>
+            <input id="meta-device" type="text" placeholder="例: iPhone 16 Pro Max / Safari (PWA)" />
+          </div>
+          <div class="field">
+            <label for="meta-env">通信状態・バージョン</label>
+            <input id="meta-env" type="text" placeholder="例: 機内モード / v1.10" />
+          </div>
+        </div>
+
+        <div id="checklist"></div>
+
+        <div class="action-bar">
+          <button type="button" class="btn btn-primary" id="btn-copy">結果をMarkdownでコピー</button>
+          <button type="button" class="btn" id="btn-reset">記録をリセット</button>
+          <span id="toast" class="toast" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <!-- 4. Viewport Width Preview -->
+      <section>
+        <div class="sec-head">
+          <h2><span class="sec-num">04</span>端末幅プレビュー（PCでの見え方確認）</h2>
+        </div>
+        <div class="vp-bar" id="vp-bar">
+          <button type="button" class="vp-btn active" data-w="390" data-h="760">iPhone通常 (390px)</button>
+          <button type="button" class="vp-btn" data-w="430" data-h="820">iPhone Pro Max (430px)</button>
+          <button type="button" class="vp-btn" data-w="412" data-h="820">Android標準/大型 (412px)</button>
+          <button type="button" class="vp-btn" data-w="440" data-h="840">Android超大型 (440px)</button>
+        </div>
+        <div class="frame-stage">
+          <iframe id="preview-frame" src="/" width="390" height="760" title="コミケ巡回マップ 端末幅プレビュー"></iframe>
+        </div>
+      </section>
+
+      <footer>
+        <span>コミケ巡回マップ（非公式テスト版 / 確認結果は端末の localStorage のみに保存）</span>
+        <span>
+          <a href="https://forms.gle/MT8gmsM8iiZTWKCv8" target="_blank" rel="noopener" style="color:var(--main);font-weight:700;">匿名フィードバック</a>
+          ／
+          <a href="https://github.com/tri3/comiket-map/issues" target="_blank" rel="noopener" style="color:var(--main);font-weight:700;">GitHub Issues</a>
+        </span>
+      </footer>
+    </div>
+
+    <script>
+      const STORAGE_KEY = 'comiket-map:qa-nagoya-design:v1';
+      const ITEMS = [
+        {
+          id: 'startup',
+          title: '1. 起動から地図表示までの体感',
+          desc: 'アイコンタップ／URL読込から、地図と初回案内「席をタップしてお気に入り登録しよう」が表示されるまでの体感速度。',
+        },
+        {
+          id: 'offline',
+          title: '2. オフライン再読み込み・低速回線フォールバック',
+          desc: '機内モードでの再読み込み、および通信が詰まったときに2.8秒でオフライン白地図へ切り替わる動作。',
+        },
+        {
+          id: 'viewports',
+          title: '3. iPhone通常 / Pro Max / Android大型端末での見え方',
+          desc: 'Dynamic Island・下部バー・右側ボタン列・左側カード・初回案内が重ならず整列して見やすいか。',
+        },
+        {
+          id: 'tap',
+          title: '4. 席タップの当たり判定',
+          desc: '空席タップで即お気に入り登録できるか、隣接チップ切替・訪問済み切替・削除が片手で押しやすいか。',
+        },
+        {
+          id: 'layers',
+          title: '5. 待機列・コスプレ・巡回ルート表示の切り替え',
+          desc: '各トグルON/OFF、複数ON時の重なり、ルート消去確認ダイアログがストレスなく動くか。',
+        },
+        {
+          id: 'wallside',
+          title: '6. 壁際で数秒見て次の行き先が分かるか',
+          desc: '紙マップ感覚でパッと見て次のホール・列・方向を把握し、すぐスマホをしまえる見やすさになっているか。',
+        },
+      ];
+
+      const STATES = [
+        { key: 'untested', label: '・未確認' },
+        { key: 'ok', label: '○ 確認OK' },
+        { key: 'warn', label: '△ 要調整' },
+        { key: 'ng', label: '× NG' },
+      ];
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        return { device: '', env: '', results: {} };
+      }
+
+      let state = loadState();
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      const listEl = document.getElementById('checklist');
+      const pillEl = document.getElementById('summary-pill');
+      const deviceEl = document.getElementById('meta-device');
+      const envEl = document.getElementById('meta-env');
+      const toastEl = document.getElementById('toast');
+
+      deviceEl.value = state.device || '';
+      envEl.value = state.env || '';
+      deviceEl.addEventListener('input', () => { state.device = deviceEl.value; saveState(); });
+      envEl.addEventListener('input', () => { state.env = envEl.value; saveState(); });
+
+      function render() {
+        listEl.innerHTML = '';
+        let ok = 0;
+        let done = 0;
+        for (const item of ITEMS) {
+          const r = state.results[item.id] || { status: 'untested', note: '' };
+          if (r.status !== 'untested') done++;
+          if (r.status === 'ok') ok++;
+
+          const row = document.createElement('div');
+          row.className = 'check-row';
+          row.innerHTML = `
+            <div class="check-top">
+              <div class="check-title">${item.title}</div>
+              <div class="status-group">
+                ${STATES.map(
+                  (s) =>
+                    `<button type="button" class="st-btn ${r.status === s.key ? 'is-' + s.key : ''}" data-id="${item.id}" data-st="${s.key}">${s.label}</button>`
+                ).join('')}
+              </div>
+            </div>
+            <p class="check-desc">${item.desc}</p>
+            <textarea rows="2" placeholder="体感メモ・気づいた点（例: 起動約1秒、Pro Max幅でも余白十分）" data-note-id="${item.id}"></textarea>
+          `;
+          row.querySelector('textarea').value = r.note || '';
+          listEl.appendChild(row);
+        }
+        pillEl.textContent = `○ 確認OK ${ok} ／ 確認済 ${done} ／ 全${ITEMS.length}`;
+      }
+
+      listEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-st]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const st = btn.dataset.st;
+        state.results[id] = { ...(state.results[id] || { note: '' }), status: st };
+        saveState();
+        render();
+      });
+
+      listEl.addEventListener('input', (e) => {
+        const ta = e.target.closest('textarea[data-note-id]');
+        if (!ta) return;
+        const id = ta.dataset.noteId;
+        state.results[id] = { ...(state.results[id] || { status: 'untested' }), note: ta.value };
+        saveState();
+      });
+
+      document.getElementById('btn-copy').addEventListener('click', async () => {
+        const labelMap = Object.fromEntries(STATES.map((s) => [s.key, s.label]));
+        const lines = [
+          `## コミケ巡回マップ 確認結果（${new Date().toISOString().slice(0, 10)}）`,
+          `- 端末・ブラウザ: ${state.device || '（未記入）'}`,
+          `- 通信・バージョン: ${state.env || '（未記入）'}`,
+          '',
+        ];
+        for (const item of ITEMS) {
+          const r = state.results[item.id] || { status: 'untested', note: '' };
+          const memo = r.note ? ` — ${r.note.replace(/\n+/g, ' ')}` : '';
+          lines.push(`- [${labelMap[r.status]}] ${item.title}${memo}`);
+        }
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          toastEl.textContent = 'Markdownをコピーしました。';
+          setTimeout(() => { toastEl.textContent = ''; }, 2500);
+        } catch {
+          toastEl.textContent = 'コピーに失敗しました（ブラウザ権限を確認してください）。';
+        }
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        if (!confirm('この端末の確認記録をリセットしますか？')) return;
+        state = { device: '', env: '', results: {} };
+        deviceEl.value = '';
+        envEl.value = '';
+        saveState();
+        render();
+      });
+
+      const vpBar = document.getElementById('vp-bar');
+      const frame = document.getElementById('preview-frame');
+      vpBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-w]');
+        if (!btn) return;
+        vpBar.querySelectorAll('.vp-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        frame.width = btn.dataset.w;
+        frame.height = btn.dataset.h;
+      });
+
+      render();
+    </script>
+  </body>
+</html>
