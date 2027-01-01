@@ -135,20 +135,21 @@ function buildUnifiedAisleGraph(): AisleGraph {
   const w1SidewalkMe3031 = getOrAdd(-14, 94.6);
   const w1InnerSidewalk = getOrAdd(-14, 52);
 
-  // --- Route ③ (東 → 西・南) & Route ⑩ (南 → 東): exact centerline of 西・東 連絡ブリッジ (Way 154080996) ---
+  // --- Route ③ (東 → 西・南) & Route ⑩ (南 → 東): exact centerline of 西・東 連絡ブリッジ + 2F concourse ---
   const bridgeEast = getOrAdd(-150, -84);
   const bridgeMid = getOrAdd(-110, -108);
   const bridgeWest = getOrAdd(-70, -133);
-  const restaurantConcourse = getOrAdd(-24, -104);
-  const atriumBridgeWest = getOrAdd(36, -60);
+  const bridgeWestTip = getOrAdd(-56, -142);
+  const prontoCorner = getOrAdd(14, -66);
+  const concourseMid = getOrAdd(108, -54);
+  const concourseEastBend = getOrAdd(176, -48);
   const atriumCenter = getOrAdd(84, 5.4);
   const w1AtriumEntry = getOrAdd(38.2, 5.4);
   const w2AtriumEntry = getOrAdd(137.8, 5.4);
 
-  // Route ⑩: South 2 outer 2F walkway -> North of West 2/Atrium -> Bridge -> Galleria
+  // Route ⑩: South 2 outer 2F walkway -> concourse below Eatit -> Pronto corner -> Bridge -> Galleria
   const s2Outer2F = getOrAdd(206, 165);
   const w2Outer2F = getOrAdd(206, -24);
-  const atriumOuter2F = getOrAdd(92, -64);
 
   // Route ⑤: West 2 right-side outer bypass (signposted West -> South)
   const w2ExitRightTop = getOrAdd(170.2, 20.2);
@@ -298,23 +299,25 @@ function buildUnifiedAisleGraph(): AisleGraph {
   addDirectedEdge(eastTerminalTurn, east1E1SouthDoor);
   addDirectedEdge(east1E1SouthDoor, eastGrid[30][4]);
 
-  // Route ③ (DIRECTED: East -> West/South ONLY — Galleria -> 連絡ブリッジ centerline -> Atrium -> West 1/2)
+  // Route ③ (DIRECTED: East -> West/South ONLY — Galleria -> 連絡ブリッジ -> Pronto corner -> Atrium -> West 1/2)
   addDirectedEdge(galE1, bridgeEast, INTER_BUILDING_PENALTY_M);
   addDirectedEdge(bridgeEast, bridgeMid);
   addDirectedEdge(bridgeMid, bridgeWest);
-  addDirectedEdge(bridgeWest, restaurantConcourse);
-  addDirectedEdge(restaurantConcourse, atriumBridgeWest);
-  addDirectedEdge(atriumBridgeWest, atriumCenter);
+  addDirectedEdge(bridgeWest, bridgeWestTip);
+  addDirectedEdge(bridgeWestTip, prontoCorner);
+  addDirectedEdge(prontoCorner, atriumCenter);
   addDirectedEdge(atriumCenter, w1AtriumEntry);
   addDirectedEdge(atriumCenter, w2AtriumEntry);
 
-  // Route ⑩ (DIRECTED: South -> East ONLY — South 2 side -> 2F outer walkway -> 連絡ブリッジ centerline -> Galleria)
+  // Route ⑩ (DIRECTED: South -> East ONLY — South 2 -> 2F outer walkway -> below Eatit -> Pronto corner -> 連絡ブリッジ -> Galleria)
   addDirectedEdge(concourseS2, s2Outer2F, INTER_BUILDING_PENALTY_M);
   addDirectedEdge(concourseS1, s2Outer2F, INTER_BUILDING_PENALTY_M + 15);
   addDirectedEdge(s2Outer2F, w2Outer2F);
-  addDirectedEdge(w2Outer2F, atriumOuter2F);
-  addDirectedEdge(atriumOuter2F, restaurantConcourse);
-  addDirectedEdge(restaurantConcourse, bridgeWest);
+  addDirectedEdge(w2Outer2F, concourseEastBend);
+  addDirectedEdge(concourseEastBend, concourseMid);
+  addDirectedEdge(concourseMid, prontoCorner);
+  addDirectedEdge(prontoCorner, bridgeWestTip);
+  addDirectedEdge(bridgeWestTip, bridgeWest);
   addDirectedEdge(bridgeWest, bridgeMid);
   addDirectedEdge(bridgeMid, bridgeEast);
   addDirectedEdge(bridgeEast, galE1);

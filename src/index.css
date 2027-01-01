@@ -67,6 +67,7 @@ body,
 }
 
 /* Unify dark floating controls (right-side hall grid & buttons) into flat white/navy academic panels */
+[data-design="academic"] .bg-slate-900\/85,
 [data-design="academic"] .bg-slate-900\/90,
 [data-design="academic"] .bg-slate-900\/92,
 [data-design="academic"] .bg-slate-900\/94,
@@ -75,6 +76,16 @@ body,
   background-color: rgba(255, 255, 255, 0.97) !important;
   border-color: var(--acad-main) !important;
   color: var(--acad-main) !important;
+}
+
+/* Keep dedicated X button high-contrast (navy bg + white glyph) */
+[data-design="academic"] .bg-slate-950\/90 {
+  background-color: var(--acad-main) !important;
+  border-color: var(--acad-main) !important;
+  color: #ffffff !important;
+}
+[data-design="academic"] .bg-slate-950\/90 * {
+  color: #ffffff !important;
 }
 
 [data-design="academic"] .bg-slate-800\/90,
