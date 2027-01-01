@@ -1205,8 +1205,11 @@ export function ComiketMap() {
         </div>
       </div>
 
-      {/* Right-side floating map controls (thumb-reachable) */}
-      <div className="fixed right-3 top-28 z-20 flex flex-col gap-2">
+      {/* Right-side floating map controls (thumb-reachable, safe-area aware for iPhone Dynamic Island) */}
+      <div
+        className="fixed right-3 z-20 flex flex-col gap-2"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+      >
         <button
           type="button"
           onClick={toggleOrientationMode}
@@ -1431,15 +1434,20 @@ export function ComiketMap() {
         </button>
       </div>
 
-      {/* Route summary pill when route is active */}
-      {showRoute && routeResult && routeResult.stops.length > 0 && (
-        <div
-          className={`fixed left-3 top-28 z-20 px-3 py-2 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[240px] ${
-            isLight
-              ? 'bg-white/95 border-sky-400 text-slate-900'
-              : 'bg-slate-900/92 border-sky-500/50 text-slate-100'
-          }`}
-        >
+      {/* Left-side floating info stack (safe-area aware so cards never overlap day tabs on iPhone) */}
+      <div
+        className="fixed left-3 z-20 flex flex-col gap-2 max-w-[248px] max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)] overflow-y-auto pointer-events-none"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+      >
+        {/* Route summary pill when route is active */}
+        {showRoute && routeResult && routeResult.stops.length > 0 && (
+          <div
+            className={`pointer-events-auto px-3 py-2 rounded-xl border text-xs shadow-lg backdrop-blur ${
+              isLight
+                ? 'bg-white/95 border-sky-400 text-slate-900'
+                : 'bg-slate-900/92 border-sky-500/50 text-slate-100'
+            }`}
+          >
           <div className="flex items-center justify-between gap-2">
             <div className={`font-bold flex items-center gap-1 ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
               <RouteIcon className="w-3.5 h-3.5" />
@@ -1479,17 +1487,15 @@ export function ComiketMap() {
         </div>
       )}
 
-      {/* Queue legend & 3-category switcher card when showQueues is active */}
-      {showQueues && (
-        <div
-          className={`fixed left-3 z-20 px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[252px] space-y-2 ${
-            showRoute && routeResult && routeResult.stops.length > 0 ? 'top-[226px]' : 'top-28'
-          } ${
-            isLight
-              ? 'bg-white/96 border-orange-400 text-slate-900'
-              : 'bg-slate-900/94 border-orange-500/60 text-slate-100'
-          }`}
-        >
+        {/* Queue legend & 3-category switcher card when showQueues is active */}
+        {showQueues && (
+          <div
+            className={`pointer-events-auto px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur space-y-2 ${
+              isLight
+                ? 'bg-white/96 border-orange-400 text-slate-900'
+                : 'bg-slate-900/94 border-orange-500/60 text-slate-100'
+            }`}
+          >
           <div className="flex items-center justify-between gap-2">
             <span className={`font-bold flex items-center gap-1 ${isLight ? 'text-orange-700' : 'text-orange-300'}`}>
               <Users className="w-3.5 h-3.5" />
@@ -1592,51 +1598,53 @@ export function ComiketMap() {
         </div>
       )}
 
-      {/* Optional Cosplay area legend card when showCosplay is active (and showQueues is off, or compact below) */}
-      {showCosplay && !showQueues && (
-        <div
-          className={`fixed left-3 z-20 px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[248px] space-y-1.5 ${
-            showRoute && routeResult && routeResult.stops.length > 0 ? 'top-[226px]' : 'top-28'
-          } ${
-            isLight
-              ? 'bg-white/96 border-pink-400 text-slate-900'
-              : 'bg-slate-900/94 border-pink-500/60 text-slate-100'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className={`font-bold flex items-center gap-1 ${isLight ? 'text-pink-700' : 'text-pink-300'}`}>
-              <Camera className="w-3.5 h-3.5" />
-              <span>{C109_COSPLAY_DATASET.eventId} コスプレ・更衣室</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowCosplay(false)}
-              className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg ${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-400 hover:text-white'}`}
-              aria-label="コスプレエリア表示を閉じる"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className={`text-[10px] leading-snug ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-            東8内外・東7外・庭園・屋上展示場 ／ 更衣室: 会議棟(男6F/女1F)・TFT(西館2F)
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedCosplayId(C109_COSPLAY_DATASET.items[0].id)}
-            className={`w-full min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border active:scale-95 ${
+        {/* Optional Cosplay area legend card when showCosplay is active */}
+        {showCosplay && (
+          <div
+            className={`pointer-events-auto px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur space-y-1.5 ${
               isLight
-                ? 'bg-pink-600 border-pink-700 text-white'
-                : 'bg-pink-600/90 border-pink-400 text-white'
+                ? 'bg-white/96 border-pink-400 text-slate-900'
+                : 'bg-slate-900/94 border-pink-500/60 text-slate-100'
             }`}
           >
-            <Info className="w-4 h-4" />
-            <span>利用時間・更衣室・詳細を見る</span>
-          </button>
-        </div>
-      )}
+            <div className="flex items-center justify-between gap-2">
+              <span className={`font-bold flex items-center gap-1 ${isLight ? 'text-pink-700' : 'text-pink-300'}`}>
+                <Camera className="w-3.5 h-3.5" />
+                <span>{C109_COSPLAY_DATASET.eventId} コスプレ・更衣室</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowCosplay(false)}
+                className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg ${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-400 hover:text-white'}`}
+                aria-label="コスプレエリア表示を閉じる"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className={`text-[10px] leading-snug ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              東8内外・東7外・庭園・屋上展示場 ／ 更衣室: 会議棟(男6F/女1F)・TFT(西館2F)
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCosplayId(C109_COSPLAY_DATASET.items[0].id)}
+              className={`w-full min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border active:scale-95 ${
+                isLight
+                  ? 'bg-pink-600 border-pink-700 text-white'
+                  : 'bg-pink-600/90 border-pink-400 text-white'
+              }`}
+            >
+              <Info className="w-4 h-4" />
+              <span>利用時間・更衣室・詳細を見る</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {styleError && basemapMode === 'offline' && (
-        <div className="fixed left-1/2 -translate-x-1/2 top-28 z-20 px-3 py-1.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[11px] text-amber-200">
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[11px] text-amber-200"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+        >
           オフラインのため館内マップのみで表示中
         </div>
       )}
