@@ -102,7 +102,7 @@ export function ListDrawer() {
           <div className="min-w-0 flex-1">
             <h2 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
               お気に入りリスト ({visibleCircles.length}件){' '}
-              <span className="text-[10px] font-normal text-slate-500">v1.6.5 (待機列/コスプレ: C109 2027-01-01)</span>
+              <span className="text-[10px] font-normal text-slate-500">v1.6.6 (待機列/コスプレ: C109 2027-01-01)</span>
             </h2>
             <p className="text-[11px] text-slate-400 truncate">
               {loadedSource ? `端末保存: ${loadedSource}` : '未読込（JSONを端末に取り込んで使用）'}
