@@ -102,7 +102,7 @@ export function ListDrawer() {
           <div className="min-w-0 flex-1">
             <h2 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
               お気に入りリスト ({visibleCircles.length}件){' '}
-              <span className="text-[10px] font-normal text-slate-500">v1.7.2 (待機列/コスプレ: C109 2027-01-01)</span>
+              <span className="text-[10px] font-normal text-slate-500">v1.7.3 (待機列/コスプレ: C109 2027-01-01)</span>
             </h2>
             <p className="text-[11px] text-slate-400 truncate">
               {loadedSource ? `端末保存: ${loadedSource}` : '未読込（JSONを端末に取り込んで使用）'}
@@ -279,29 +279,44 @@ export function ListDrawer() {
           })}
         </div>
 
-        {/* Footer: Unobtrusive GitHub Issues feedback entry (outside patrol map) */}
+        {/* Footer: Unobtrusive feedback entries (Google Form + GitHub Issues) */}
         <div
-          className={`px-4 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] ${
+          className={`px-4 py-2.5 border-t space-y-2 text-[11px] ${
             isLight ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-800 bg-slate-950/60 text-slate-400'
           }`}
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
         >
-          <span className="leading-snug">
-            非公式テスト版（待機列の違い・バグ・要望はIssuesへ）
-          </span>
-          <a
-            href="https://github.com/tri3/comiket-map/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`shrink-0 min-h-[44px] px-3 rounded-xl border font-bold flex items-center gap-1.5 active:scale-95 ${
-              isLight
-                ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
-                : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
-            }`}
-          >
-            <MessageSquarePlus className="w-4 h-4 text-sky-500" />
-            <span>GitHub Issues</span>
-          </a>
+          <div className="leading-snug">
+            非公式テスト版（待機列の違い・バグ・要望はこちら）
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href="https://docs.google.com/forms/d/e/1FAIpQLSeeucwzbCpjd_3J_8e5vRin9JCZZJgZryX4H3Cl9NetSzKkEw/viewform"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex-1 min-h-[44px] px-2.5 rounded-xl border font-bold flex items-center justify-center gap-1.5 active:scale-95 ${
+                isLight
+                  ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                  : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+              }`}
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="truncate">Googleフォーム（匿名可）</span>
+            </a>
+            <a
+              href="https://github.com/tri3/comiket-map/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`shrink-0 min-h-[44px] px-3 rounded-xl border font-bold flex items-center justify-center gap-1.5 active:scale-95 ${
+                isLight
+                  ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                  : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+              }`}
+            >
+              <MessageSquarePlus className="w-4 h-4 text-sky-500 shrink-0" />
+              <span>Issues</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>

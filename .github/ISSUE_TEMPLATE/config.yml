@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Googleフォーム（GitHubアカウント不要・匿名可）
+    url: https://docs.google.com/forms/d/e/1FAIpQLSeeucwzbCpjd_3J_8e5vRin9JCZZJgZryX4H3Cl9NetSzKkEw/viewform
+    about: GitHubアカウントをお持ちでない方はこちらから待機列・地図差分・不具合・要望を送れます。
