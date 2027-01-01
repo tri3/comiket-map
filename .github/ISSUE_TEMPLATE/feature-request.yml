@@ -1,0 +1,32 @@
+name: 要望・改善提案
+description: 会場で困った場面や、欲しい表示・操作を提案する
+title: "[要望] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        機能要望・改善提案ありがとうございます！
+        **注意**: 個人情報・正確な現在地・他人の顔が分かる写真は投稿しないでください。
+
+  - type: textarea
+    id: situation
+    attributes:
+      label: 困っている場面
+      placeholder: "例: 屋外の待機列で片手操作するときに○○が押しにくい"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 欲しい表示や操作
+      placeholder: "例: ○○のボタンがあると助かる"
+    validations:
+      required: true
+
+  - type: textarea
+    id: priority-reason
+    attributes:
+      label: 優先度が高い理由
+      placeholder: "現場で特に役立つ理由があれば教えてください"

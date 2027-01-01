@@ -1,0 +1,52 @@
+name: バグ報告
+description: 表示崩れ・タップできない・オフラインで動かないなどの不具合を報告する
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        不具合の報告ありがとうございます！
+        **注意**: 個人情報や個人のお気に入りデータ、他人の顔が写っていないスクリーンショットのみ添付してください。
+
+  - type: input
+    id: device-browser
+    attributes:
+      label: 端末とブラウザ
+      placeholder: "例: iPhone 15 Pro / Safari (PWA), Windows / Chrome"
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: バージョン表示
+      description: 右上リスト画面上部に表示されているバージョン（例: v1.6）
+      placeholder: "例: v1.6"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 起きたこと
+      placeholder: "どんな表示・挙動になったかを教えてください"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro-steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1. ○○を開く
+        2. △△をタップする
+        3. □□になる
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 個人情報が写っていないスクリーンショット（任意）
+      description: ドラッグ＆ドロップで添付できます（お気に入りリストの中身や現在地・人の顔が写らないようご注意ください）

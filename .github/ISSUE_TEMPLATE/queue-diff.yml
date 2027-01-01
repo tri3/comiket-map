@@ -1,0 +1,79 @@
+name: 待機列・入場動線の違い
+description: 実際の参加体験と地図上の待機列・入場動線が違っていた箇所を報告する
+title: "[待機列] "
+labels: ["queue-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        実際の参加体験との違いを教えていただきありがとうございます！
+        **注意**: 個人情報、正確な現在地、他人の顔が分かる写真は投稿しないでください。
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 入場区分
+      options:
+        - 東地区・午前入場
+        - 西南地区・午前入場
+        - 午後入場
+        - アーリー入場（東／西南）
+        - その他
+    validations:
+      required: true
+
+  - type: input
+    id: event-day
+    attributes:
+      label: 開催回・参加日
+      placeholder: "例: C109 2日目 / 3日目"
+    validations:
+      required: true
+
+  - type: input
+    id: arrival-point
+    attributes:
+      label: 到着駅・バス停
+      placeholder: "例: 国際展示場駅 / ゆりかもめ有明駅 / 東京ビッグサイト駅 / 東京ビッグサイトバス停"
+    validations:
+      required: true
+
+  - type: input
+    id: queue-time
+    attributes:
+      label: 最後尾に着いた時刻
+      placeholder: "例: 9:40ごろ / 12:15ごろ"
+
+  - type: textarea
+    id: actual-route
+    attributes:
+      label: 実際に歩いた道順
+      placeholder: "目印になった建物・交差点・橋・横断歩道などを箇条書きで教えてください"
+    validations:
+      required: true
+
+  - type: textarea
+    id: map-diff
+    attributes:
+      label: 地図と違っていた場所
+      placeholder: "例: ○○の横断歩道は閉鎖されていて、△△側へ迂回させられた"
+    validations:
+      required: true
+
+  - type: input
+    id: extension-dir
+    attributes:
+      label: 待機列が延びた方向
+      placeholder: "例: 夢の大橋を越えて○○付近まで延びていた"
+
+  - type: input
+    id: wristband-gate
+    attributes:
+      label: リストバンド提示・入場ゲート位置
+      placeholder: "例: タリーズ付近〜入口 / 東11ゲート付近など"
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 補足
+      placeholder: "天候・混雑状況・気づいた点などあれば"

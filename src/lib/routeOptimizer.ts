@@ -1,0 +1,642 @@
+import type { FavoriteCircle, HallCalibration, SpaceMeta } from '../types';
+import { parseSpaceCode } from './spaceParser';
+import { localToLngLat } from './west1Geometry';
+import { SOUTH_H_AISLES_SY, SOUTH_V_AISLES_SX, southToUnified } from './south12Geometry';
+import { EAST_H_AISLES_EY, EAST_V_AISLES_EX, eastToUnified } from './east13Geometry';
+import { E7_H_AISLES_Y, E7_V_AISLES_X, east7ToUnified } from './east7Geometry';
+
+export interface RouteStop {
+  circle: FavoriteCircle;
+  meta: SpaceMeta;
+}
+
+export interface RouteResult {
+  stops: RouteStop[];
+  /** Full non-clipping aisle polyline in [lng, lat] coordinates */
+  pathLngLat: [number, number][];
+  totalDistanceM: number;
+  estimatedMinutes: number;
+  hallOrder: string[];
+}
+
+export const SUPPORTED_HALLS = new Set(['西1', '西2', '南1', '南2', '東1', '東2', '東3', '東7']);
+
+// =========================================================================
+// Unified West 1-2 + South 1-2 Orthogonal Aisle Graph
+// =========================================================================
+const W1_LEFT_V = [5.8, 12.8, 19.0, 25.2, 31.4, 38.2];
+const W1_RIGHT_V = [45.6, 51.8, 58.0, 65.6, 73.2, 80.0];
+
+const W2_LEFT_V = [96.0, 102.8, 110.4, 118.0, 124.2, 130.4];
+const W2_RIGHT_V = [137.8, 144.6, 150.8, 157.0, 163.2, 170.2];
+
+const FULL_H_AISLES = [5.4, 20.2, 36.8, 50.8, 69.8, 94.6, 113.0, 133.8];
+const UPPER_H_AISLES = [94.6, 113.0, 133.8];
+
+const INTER_HALL_CONNECT_YS = [94.6, 113.0, 133.8];
+const INTER_HALL_PENALTY_M = 28;
+const INTER_BUILDING_PENALTY_M = 65;
+
+interface GraphNode {
+  id: number;
+  x: number;
+  y: number;
+}
+
+interface AisleGraph {
+  nodes: GraphNode[];
+  adj: { to: number; w: number; realDist: number }[][];
+}
+
+function buildUnifiedAisleGraph(): AisleGraph {
+  const nodes: GraphNode[] = [];
+  const keyToId = new Map<string, number>();
+
+  const getOrAdd = (x: number, y: number): number => {
+    const key = `${x.toFixed(2)},${y.toFixed(2)}`;
+    const existing = keyToId.get(key);
+    if (existing !== undefined) return existing;
+    const id = nodes.length;
+    nodes.push({ id, x, y });
+    keyToId.set(key, id);
+    return id;
+  };
+
+  // --- West 1 & West 2 nodes ---
+  for (const x of W1_LEFT_V) for (const y of FULL_H_AISLES) getOrAdd(x, y);
+  for (const x of W1_RIGHT_V) for (const y of UPPER_H_AISLES) getOrAdd(x, y);
+  for (const x of W2_LEFT_V) for (const y of UPPER_H_AISLES) getOrAdd(x, y);
+  for (const x of W2_RIGHT_V) for (const y of FULL_H_AISLES) getOrAdd(x, y);
+
+  // --- South 1 & South 2 nodes ---
+  const southGrid: number[][] = SOUTH_V_AISLES_SX.map((sx) =>
+    SOUTH_H_AISLES_SY.map((sy) => {
+      const [ux, uy] = southToUnified(sx, sy);
+      return getOrAdd(ux, uy);
+    })
+  );
+
+  // --- East 1, 2, 3 nodes ---
+  const eastGrid: number[][] = EAST_V_AISLES_EX.map((ex) =>
+    EAST_H_AISLES_EY.map((ey) => {
+      const [ux, uy] = eastToUnified(ex, ey);
+      return getOrAdd(ux, uy);
+    })
+  );
+
+  // --- East 7 nodes ---
+  const east7Grid: number[][] = E7_V_AISLES_X.map((e7x) =>
+    E7_H_AISLES_Y.map((e7y) => {
+      const [ux, uy] = east7ToUnified(e7x, e7y);
+      return getOrAdd(ux, uy);
+    })
+  );
+
+  // --- West-South connecting exits & concourse spine ---
+  // Exit 1: between あ30 and あ31 (West 2 SW wall at x=170.2, y=94.6) -> SW concourse
+  const w2ExitA3031 = getOrAdd(170.2, 94.6);
+  const concourseW2Side = getOrAdd(193.5, 94.6);
+  const concourseBridgeTop = getOrAdd(193.5, 148.0);
+  // Exit 2: between め57 and あ57 (center back between W1 & W2 at x=88.0, y=133.8) -> back alley -> South 1
+  const w12CenterExit = getOrAdd(88.0, 133.8);
+  const alleyCenter = getOrAdd(88.0, 146.0);
+
+  const [s1EntryX, s1EntryY] = southToUnified(30, -2.5);
+  const [s2EntryX, s2EntryY] = southToUnified(105, -2.5);
+  const concourseS1 = getOrAdd(s1EntryX, s1EntryY);
+  const concourseS2 = getOrAdd(s2EntryX, s2EntryY);
+
+  // --- East Galleria & real Comiket West<->East outdoor crosswalk route ---
+  // (West 1 -> Prayer room -> SE along road -> West 2 Gate crosswalk -> NW on East side -> East Terminal -> East 1)
+  const [galE3X, galE3Y] = eastToUnified(48, -8);
+  const [galE2X, galE2Y] = eastToUnified(138, -8);
+  const [galE1X, galE1Y] = eastToUnified(220, -8);
+  const galE3 = getOrAdd(galE3X, galE3Y);
+  const galE2 = getOrAdd(galE2X, galE2Y);
+  const galE1 = getOrAdd(galE1X, galE1Y);
+
+  const w1Exit = getOrAdd(5.8, 5.4);
+  const prayerRoom = getOrAdd(-12, -10);
+  const westRoadTop = getOrAdd(-32, -16);
+  const westGateCrosswalk = getOrAdd(-34, 114);
+  const eastRoadCrosswalk = getOrAdd(-68, 108);
+  const eastRoadReturn = getOrAdd(-74, 38);
+  const eastTerminalTurn = getOrAdd(-110, 48);
+  // Real East 1 south ア-wall entrance (東1/E1, between ア32 and ア33 at ex=211, ey=96 -> localX=-186, localY=51)
+  const east1E1SouthDoor = getOrAdd(-186, 51);
+
+  // --- Narrow alley between South 1 (Lawson side) and back of West 1/2 (西1-E / 西1-D / 西1-C) ---
+  const [s1NorthExitX, s1NorthExitY] = southToUnified(2, 68);
+  const s1NorthExit = getOrAdd(s1NorthExitX, s1NorthExitY);
+  const alleySouthTurn = getOrAdd(104, 146);
+  const alleyW1Corner = getOrAdd(-10, 146);
+  // Side shutter exit between め30 and め31 on West 1 NE wall (x=5.8, y=94.6 -> outer inner-sidewalk at x=-14, y=94.6)
+  const w1ExitMe3031 = getOrAdd(5.8, 94.6);
+  const w1SidewalkMe3031 = getOrAdd(-14, 94.6);
+  const w1InnerSidewalk = getOrAdd(-14, 52);
+
+  const adj: { to: number; w: number; realDist: number }[][] = Array.from(
+    { length: nodes.length },
+    () => []
+  );
+
+  const addEdge = (a: number, b: number, penalty = 0) => {
+    const na = nodes[a];
+    const nb = nodes[b];
+    const realDist = Math.hypot(na.x - nb.x, na.y - nb.y);
+    const w = realDist + penalty;
+    adj[a].push({ to: b, w, realDist });
+    adj[b].push({ to: a, w, realDist });
+  };
+
+  // West 1 edges
+  for (const x of W1_LEFT_V) {
+    for (let i = 0; i < FULL_H_AISLES.length - 1; i++) {
+      addEdge(getOrAdd(x, FULL_H_AISLES[i]), getOrAdd(x, FULL_H_AISLES[i + 1]));
+    }
+  }
+  for (const y of FULL_H_AISLES) {
+    for (let i = 0; i < W1_LEFT_V.length - 1; i++) {
+      addEdge(getOrAdd(W1_LEFT_V[i], y), getOrAdd(W1_LEFT_V[i + 1], y));
+    }
+  }
+  for (const x of W1_RIGHT_V) {
+    for (let i = 0; i < UPPER_H_AISLES.length - 1; i++) {
+      addEdge(getOrAdd(x, UPPER_H_AISLES[i]), getOrAdd(x, UPPER_H_AISLES[i + 1]));
+    }
+  }
+  const w1UpperXs = [38.2, ...W1_RIGHT_V];
+  for (const y of UPPER_H_AISLES) {
+    for (let i = 0; i < w1UpperXs.length - 1; i++) {
+      addEdge(getOrAdd(w1UpperXs[i], y), getOrAdd(w1UpperXs[i + 1], y));
+    }
+  }
+
+  // West 2 edges
+  for (const x of W2_RIGHT_V) {
+    for (let i = 0; i < FULL_H_AISLES.length - 1; i++) {
+      addEdge(getOrAdd(x, FULL_H_AISLES[i]), getOrAdd(x, FULL_H_AISLES[i + 1]));
+    }
+  }
+  for (const y of FULL_H_AISLES) {
+    for (let i = 0; i < W2_RIGHT_V.length - 1; i++) {
+      addEdge(getOrAdd(W2_RIGHT_V[i], y), getOrAdd(W2_RIGHT_V[i + 1], y));
+    }
+  }
+  for (const x of W2_LEFT_V) {
+    for (let i = 0; i < UPPER_H_AISLES.length - 1; i++) {
+      addEdge(getOrAdd(x, UPPER_H_AISLES[i]), getOrAdd(x, UPPER_H_AISLES[i + 1]));
+    }
+  }
+  const w2UpperXs = [...W2_LEFT_V, 137.8];
+  for (const y of UPPER_H_AISLES) {
+    for (let i = 0; i < w2UpperXs.length - 1; i++) {
+      addEdge(getOrAdd(w2UpperXs[i], y), getOrAdd(w2UpperXs[i + 1], y));
+    }
+  }
+
+  // West 1 <-> West 2 connecting corridors
+  for (const y of INTER_HALL_CONNECT_YS) {
+    addEdge(getOrAdd(80.0, y), getOrAdd(96.0, y), INTER_HALL_PENALTY_M);
+  }
+
+  // South 1 & South 2 internal orthogonal aisle grid
+  for (let vi = 0; vi < SOUTH_V_AISLES_SX.length; vi++) {
+    for (let hi = 0; hi < SOUTH_H_AISLES_SY.length - 1; hi++) {
+      addEdge(southGrid[vi][hi], southGrid[vi][hi + 1]);
+    }
+  }
+  for (let hi = 0; hi < SOUTH_H_AISLES_SY.length; hi++) {
+    for (let vi = 0; vi < SOUTH_V_AISLES_SX.length - 1; vi++) {
+      // Slight penalty across the 南1 <-> 南2 hall boundary (between column k [idx 10] and j)
+      const boundaryPenalty = vi === 9 ? 10 : 0;
+      addEdge(southGrid[vi][hi], southGrid[vi + 1][hi], boundaryPenalty);
+    }
+  }
+
+  // West 2 (あ30/あ31 exit) <-> South 1-2 connecting concourse edges
+  addEdge(w2ExitA3031, concourseW2Side, INTER_BUILDING_PENALTY_M);
+  addEdge(concourseW2Side, concourseBridgeTop);
+  addEdge(concourseBridgeTop, concourseS1);
+  addEdge(concourseS1, concourseS2);
+  addEdge(concourseS1, southGrid[4][0]);
+  addEdge(concourseS2, southGrid[15][0]);
+
+  // West 1 & West 2 center exit (between め57 and あ57) -> back alley
+  addEdge(getOrAdd(80.0, 133.8), w12CenterExit);
+  addEdge(getOrAdd(96.0, 133.8), w12CenterExit);
+  addEdge(w12CenterExit, alleyCenter);
+
+  // East 1, 2, 3 internal orthogonal aisle grid
+  for (let vi = 0; vi < EAST_V_AISLES_EX.length; vi++) {
+    for (let hi = 0; hi < EAST_H_AISLES_EY.length - 1; hi++) {
+      addEdge(eastGrid[vi][hi], eastGrid[vi][hi + 1]);
+    }
+  }
+  for (let hi = 0; hi < EAST_H_AISLES_EY.length; hi++) {
+    for (let vi = 0; vi < EAST_V_AISLES_EX.length - 1; vi++) {
+      // Slight penalty across East 3|2 (vi=12) and East 2|1 (vi=24) boundaries
+      const boundaryPenalty = vi === 12 || vi === 24 ? 12 : 0;
+      addEdge(eastGrid[vi][hi], eastGrid[vi + 1][hi], boundaryPenalty);
+    }
+  }
+
+  // East Galleria & real Comiket West<->East crosswalk route (enters East 1 via 東1/E1 between ア32 & ア33!)
+  addEdge(galE3, galE2);
+  addEdge(galE2, galE1);
+  addEdge(galE3, eastGrid[6][0]);
+  addEdge(galE2, eastGrid[18][0]);
+  addEdge(galE1, eastGrid[30][0]);
+  addEdge(eastGrid[30][4], east1E1SouthDoor);
+  addEdge(east1E1SouthDoor, eastTerminalTurn);
+  addEdge(eastTerminalTurn, eastRoadReturn);
+  addEdge(eastRoadReturn, eastRoadCrosswalk);
+  addEdge(eastRoadCrosswalk, westGateCrosswalk, INTER_BUILDING_PENALTY_M);
+  addEdge(westGateCrosswalk, westRoadTop);
+  addEdge(westRoadTop, prayerRoom);
+  addEdge(prayerRoom, w1Exit, INTER_BUILDING_PENALTY_M);
+
+  // Narrow alley: free bidirectional access between South 1, め57/あ57 center exit, め30/め31 side exit, and West 1 inner sidewalk
+  addEdge(southGrid[0][3], s1NorthExit);
+  addEdge(s1NorthExit, alleySouthTurn, INTER_BUILDING_PENALTY_M);
+  addEdge(alleySouthTurn, alleyCenter);
+  addEdge(alleyCenter, alleyW1Corner);
+  addEdge(alleyW1Corner, w1SidewalkMe3031);
+  addEdge(w1ExitMe3031, w1SidewalkMe3031);
+  addEdge(w1SidewalkMe3031, w1InnerSidewalk);
+  addEdge(w1InnerSidewalk, prayerRoom);
+
+  // East 7 internal orthogonal aisle grid
+  for (let vi = 0; vi < E7_V_AISLES_X.length; vi++) {
+    for (let hi = 0; hi < E7_H_AISLES_Y.length - 1; hi++) {
+      addEdge(east7Grid[vi][hi], east7Grid[vi][hi + 1]);
+    }
+  }
+  for (let hi = 0; hi < E7_H_AISLES_Y.length; hi++) {
+    for (let vi = 0; vi < E7_V_AISLES_X.length - 1; vi++) {
+      addEdge(east7Grid[vi][hi], east7Grid[vi + 1][hi]);
+    }
+  }
+  // Connect East 3 Galleria -> East 7 west entrance
+  addEdge(galE3, east7Grid[0][1], INTER_HALL_PENALTY_M);
+
+  return { nodes, adj };
+}
+
+const UNIFIED_GRAPH = buildUnifiedAisleGraph();
+
+interface PathSegment {
+  cost: number;
+  realDist: number;
+  points: [number, number][];
+}
+
+function attachPointToAisleNodes(
+  graph: AisleGraph,
+  x: number,
+  y: number,
+  axis: 'v' | 'h'
+): { nodeId: number; w: number }[] {
+  const EPS = 0.35;
+  const links: { nodeId: number; w: number }[] = [];
+
+  if (axis === 'v') {
+    let below: { id: number; d: number } | null = null;
+    let above: { id: number; d: number } | null = null;
+    for (const n of graph.nodes) {
+      if (Math.abs(n.x - x) > EPS) continue;
+      const dy = n.y - y;
+      if (dy <= 0 && (!below || -dy < below.d)) below = { id: n.id, d: -dy };
+      if (dy >= 0 && (!above || dy < above.d)) above = { id: n.id, d: dy };
+    }
+    if (below) links.push({ nodeId: below.id, w: below.d });
+    if (above && above.id !== below?.id) links.push({ nodeId: above.id, w: above.d });
+  } else {
+    let left: { id: number; d: number } | null = null;
+    let right: { id: number; d: number } | null = null;
+    for (const n of graph.nodes) {
+      if (Math.abs(n.y - y) > EPS) continue;
+      const dx = n.x - x;
+      if (dx <= 0 && (!left || -dx < left.d)) left = { id: n.id, d: -dx };
+      if (dx >= 0 && (!right || dx < right.d)) right = { id: n.id, d: dx };
+    }
+    if (left) links.push({ nodeId: left.id, w: left.d });
+    if (right && right.id !== left?.id) links.push({ nodeId: right.id, w: right.d });
+  }
+
+  return links;
+}
+
+function shortestAislePath(a: SpaceMeta, b: SpaceMeta): PathSegment {
+  const EPS = 0.35;
+  const ax = a.accessX;
+  const ay = a.accessY;
+  const bx = b.accessX;
+  const by = b.accessY;
+
+  if (a.hallKey === b.hallKey) {
+    if (a.aisleAxis === 'v' && b.aisleAxis === 'v' && Math.abs(ax - bx) <= EPS) {
+      const d = Math.abs(ay - by);
+      return {
+        cost: d,
+        realDist: d,
+        points: [
+          [a.localX, a.localY],
+          [ax, ay],
+          [bx, by],
+          [b.localX, b.localY],
+        ],
+      };
+    }
+    if (a.aisleAxis === 'h' && b.aisleAxis === 'h' && Math.abs(ay - by) <= EPS) {
+      const d = Math.abs(ax - bx);
+      return {
+        cost: d,
+        realDist: d,
+        points: [
+          [a.localX, a.localY],
+          [ax, ay],
+          [bx, by],
+          [b.localX, b.localY],
+        ],
+      };
+    }
+  }
+
+  const baseCount = UNIFIED_GRAPH.nodes.length;
+  const startId = baseCount;
+  const endId = baseCount + 1;
+  const totalNodes = baseCount + 2;
+
+  const startLinks = attachPointToAisleNodes(UNIFIED_GRAPH, ax, ay, a.aisleAxis);
+  const endLinks = attachPointToAisleNodes(UNIFIED_GRAPH, bx, by, b.aisleAxis);
+
+  const dist = new Float64Array(totalNodes).fill(Infinity);
+  const realD = new Float64Array(totalNodes).fill(Infinity);
+  const prev = new Int32Array(totalNodes).fill(-1);
+  const visited = new Uint8Array(totalNodes);
+
+  dist[startId] = 0;
+  realD[startId] = 0;
+
+  const endLinkMap = new Map<number, number>();
+  for (const l of endLinks) endLinkMap.set(l.nodeId, l.w);
+
+  for (let iter = 0; iter < totalNodes; iter++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < totalNodes; i++) {
+      if (!visited[i] && dist[i] < best) {
+        best = dist[i];
+        u = i;
+      }
+    }
+    if (u === -1 || u === endId) break;
+    visited[u] = 1;
+
+    if (u === startId) {
+      for (const l of startLinks) {
+        if (dist[u] + l.w < dist[l.nodeId]) {
+          dist[l.nodeId] = dist[u] + l.w;
+          realD[l.nodeId] = realD[u] + l.w;
+          prev[l.nodeId] = u;
+        }
+      }
+    } else if (u < baseCount) {
+      for (const edge of UNIFIED_GRAPH.adj[u]) {
+        if (dist[u] + edge.w < dist[edge.to]) {
+          dist[edge.to] = dist[u] + edge.w;
+          realD[edge.to] = realD[u] + edge.realDist;
+          prev[edge.to] = u;
+        }
+      }
+      const toEndW = endLinkMap.get(u);
+      if (toEndW !== undefined && dist[u] + toEndW < dist[endId]) {
+        dist[endId] = dist[u] + toEndW;
+        realD[endId] = realD[u] + toEndW;
+        prev[endId] = u;
+      }
+    }
+  }
+
+  if (!Number.isFinite(dist[endId])) {
+    const d = Math.abs(ax - bx) + Math.abs(ay - by);
+    return {
+      cost: d,
+      realDist: d,
+      points: [
+        [a.localX, a.localY],
+        [ax, ay],
+        [bx, by],
+        [b.localX, b.localY],
+      ],
+    };
+  }
+
+  const midPts: [number, number][] = [];
+  let cur = prev[endId];
+  while (cur !== -1 && cur !== startId) {
+    const n = UNIFIED_GRAPH.nodes[cur];
+    midPts.push([n.x, n.y]);
+    cur = prev[cur];
+  }
+  midPts.reverse();
+
+  return {
+    cost: dist[endId],
+    realDist: realD[endId],
+    points: [
+      [a.localX, a.localY],
+      [ax, ay],
+      ...midPts,
+      [bx, by],
+      [b.localX, b.localY],
+    ],
+  };
+}
+
+/**
+ * 2-Stage Inter-Hall Route Optimizer:
+ * Stage 1: Order halls starting from the origin circle's hall by nearest real inter-hall cost
+ *          (prevents inefficient ping-ponging across halls/buildings).
+ * Stage 2: Within each hall, optimize booth visiting order via Nearest-Neighbor + 2-opt
+ *          strictly along the orthogonal aisle graph.
+ */
+export function buildWest1Route(
+  circles: FavoriteCircle[],
+  spaceIndex: Map<string, SpaceMeta>,
+  calibration: HallCalibration,
+  originCircleId: number | null,
+  options: { includeVisited: boolean; priorityFirst: boolean }
+): RouteResult {
+  const candidates: RouteStop[] = [];
+
+  for (const circle of circles) {
+    if (!options.includeVisited && circle.visited && circle.id !== originCircleId) {
+      continue;
+    }
+    const parsed = parseSpaceCode(circle.space);
+    if (!parsed || !SUPPORTED_HALLS.has(parsed.hallKey)) continue;
+    const meta = spaceIndex.get(parsed.spaceKey);
+    if (!meta) continue;
+    candidates.push({ circle, meta });
+  }
+
+  if (candidates.length === 0) {
+    return { stops: [], pathLngLat: [], totalDistanceM: 0, estimatedMinutes: 0, hallOrder: [] };
+  }
+
+  const segCache = new Map<string, PathSegment>();
+  const getSeg = (a: SpaceMeta, b: SpaceMeta): PathSegment => {
+    const key = `${a.spaceKey}->${b.spaceKey}`;
+    const hit = segCache.get(key);
+    if (hit) return hit;
+    const computed = shortestAislePath(a, b);
+    segCache.set(key, computed);
+    return computed;
+  };
+
+  const aisleCost = (a: SpaceMeta, b: SpaceMeta) => getSeg(a, b).cost;
+
+  const twoOpt = (route: RouteStop[]): RouteStop[] => {
+    if (route.length <= 3) return route;
+    const arr = [...route];
+    let improved = true;
+    let guard = 0;
+
+    while (improved && guard < 40) {
+      improved = false;
+      guard++;
+      for (let i = 1; i < arr.length - 1; i++) {
+        for (let j = i + 1; j < arr.length; j++) {
+          const a = arr[i - 1].meta;
+          const b = arr[i].meta;
+          const c = arr[j].meta;
+          const d = j + 1 < arr.length ? arr[j + 1].meta : null;
+
+          const currentCost = aisleCost(a, b) + (d ? aisleCost(c, d) : 0);
+          const swappedCost = aisleCost(a, c) + (d ? aisleCost(b, d) : 0);
+
+          if (swappedCost + 0.01 < currentCost) {
+            const reversed = arr.slice(i, j + 1).reverse();
+            arr.splice(i, j - i + 1, ...reversed);
+            improved = true;
+          }
+        }
+      }
+    }
+    return arr;
+  };
+
+  const solveHallLeg = (start: RouteStop, pool: RouteStop[]): RouteStop[] => {
+    const ordered: RouteStop[] = [start];
+    const remaining = [...pool];
+    while (remaining.length > 0) {
+      const last = ordered[ordered.length - 1];
+      let bestIdx = 0;
+      let bestCost = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = aisleCost(last.meta, remaining[i].meta);
+        if (d < bestCost) {
+          bestCost = d;
+          bestIdx = i;
+        }
+      }
+      ordered.push(remaining.splice(bestIdx, 1)[0]);
+    }
+    return twoOpt(ordered);
+  };
+
+  let originIdx = candidates.findIndex((s) => s.circle.id === originCircleId);
+  if (originIdx === -1) {
+    originIdx = candidates.findIndex((s) => s.circle.priority);
+    if (originIdx === -1) originIdx = 0;
+  }
+
+  const origin = candidates[originIdx];
+
+  // Group remaining stops by hall
+  const byHall = new Map<string, RouteStop[]>();
+  for (let i = 0; i < candidates.length; i++) {
+    if (i === originIdx) continue;
+    const stop = candidates[i];
+    const list = byHall.get(stop.meta.hallKey) ?? [];
+    list.push(stop);
+    byHall.set(stop.meta.hallKey, list);
+  }
+
+  // Stage 1: Visit origin's hall first, then greedily pick the nearest unvisited hall
+  const finalRoute: RouteStop[] = [origin];
+  const hallOrder: string[] = [origin.meta.hallKey];
+
+  const solveGroupWithPriority = (anchor: RouteStop, stops: RouteStop[]): RouteStop[] => {
+    if (stops.length === 0) return [];
+    if (options.priorityFirst) {
+      const pri = stops.filter((s) => s.circle.priority);
+      const norm = stops.filter((s) => !s.circle.priority);
+      if (pri.length > 0 && norm.length > 0) {
+        const leg1 = solveHallLeg(anchor, pri);
+        const leg2 = solveHallLeg(leg1[leg1.length - 1], norm);
+        return [...leg1.slice(1), ...leg2.slice(1)];
+      }
+    }
+    return solveHallLeg(anchor, stops).slice(1);
+  };
+
+  // Finish origin hall first
+  const originHallRest = byHall.get(origin.meta.hallKey) ?? [];
+  byHall.delete(origin.meta.hallKey);
+  finalRoute.push(...solveGroupWithPriority(origin, originHallRest));
+
+  // Then pick nearest next hall based on true inter-hall aisle cost
+  while (byHall.size > 0) {
+    const lastStop = finalRoute[finalRoute.length - 1];
+    let bestHall = '';
+    let bestCost = Infinity;
+
+    for (const [hallKey, stops] of byHall.entries()) {
+      for (const s of stops) {
+        const c = aisleCost(lastStop.meta, s.meta);
+        if (c < bestCost) {
+          bestCost = c;
+          bestHall = hallKey;
+        }
+      }
+    }
+
+    const nextStops = byHall.get(bestHall) ?? [];
+    byHall.delete(bestHall);
+    hallOrder.push(bestHall);
+    finalRoute.push(...solveGroupWithPriority(lastStop, nextStops));
+  }
+
+  // Stitch full aisle-following polyline & sum true walking distance
+  let totalRealDist = 0;
+  const fullLocalPoints: [number, number][] = [];
+
+  for (let i = 1; i < finalRoute.length; i++) {
+    const seg = getSeg(finalRoute[i - 1].meta, finalRoute[i].meta);
+    totalRealDist += seg.realDist;
+    for (const pt of seg.points) {
+      const prevPt = fullLocalPoints[fullLocalPoints.length - 1];
+      if (!prevPt || Math.hypot(prevPt[0] - pt[0], prevPt[1] - pt[1]) > 0.05) {
+        fullLocalPoints.push(pt);
+      }
+    }
+  }
+
+  const pathLngLat = fullLocalPoints.map(([x, y]) =>
+    localToLngLat(x, y, calibration)
+  );
+
+  const realMeters = Math.round(totalRealDist * calibration.scale);
+  const estimatedMinutes = Math.max(1, Math.round(realMeters / 45));
+
+  return {
+    stops: finalRoute,
+    pathLngLat,
+    totalDistanceM: realMeters,
+    estimatedMinutes,
+    hallOrder,
+  };
+}

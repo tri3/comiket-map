@@ -1,0 +1,309 @@
+import { useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Circle,
+  Download,
+  ExternalLink,
+  MapPin,
+  MessageSquarePlus,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useMapStore } from '../store/useMapStore';
+import { getCatalogColor, getDayLabel, parseSpaceCode } from '../lib/spaceParser';
+import { SUPPORTED_HALLS } from '../lib/routeOptimizer';
+import type { FavoritesPayload } from '../types';
+
+export function ListDrawer() {
+  const showListDrawer = useMapStore((s) => s.showListDrawer);
+  const setShowListDrawer = useMapStore((s) => s.setShowListDrawer);
+  const circles = useMapStore((s) => s.circles);
+  const loadedSource = useMapStore((s) => s.loadedSource);
+  const dayFilter = useMapStore((s) => s.dayFilter);
+  const toggleVisited = useMapStore((s) => s.toggleVisited);
+  const togglePriority = useMapStore((s) => s.togglePriority);
+  const selectCircleAndFocus = useMapStore((s) => s.selectCircleAndFocus);
+  const importPayload = useMapStore((s) => s.importPayload);
+  const clearCircles = useMapStore((s) => s.clearCircles);
+  const isLight = useMapStore((s) => s.theme === 'light');
+
+  const [onlyMapped, setOnlyMapped] = useState(true);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  if (!showListDrawer) return null;
+
+  const visibleCircles = circles.filter((c) => {
+    if (dayFilter !== 'all' && c.day !== dayFilter) return false;
+    if (onlyMapped) {
+      const p = parseSpaceCode(c.space);
+      return p ? SUPPORTED_HALLS.has(p.hallKey) : false;
+    }
+    return true;
+  });
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as FavoritesPayload;
+      if (!Array.isArray(parsed.circles)) {
+        setImportMessage('JSON形式エラー: circles 配列が見つかりません');
+        return;
+      }
+      importPayload(parsed, file.name);
+      setImportMessage(`${parsed.circles.length}件を読み込みました（端末保存済み）`);
+    } catch {
+      setImportMessage('JSONの読み込みに失敗しました');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExport = () => {
+    const payload: FavoritesPayload = {
+      circles,
+      count: circles.length,
+      exportedAt: new Date().toISOString(),
+      source: loadedSource || 'comiket-map',
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'favorites-export.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex justify-end"
+      onClick={() => setShowListDrawer(false)}
+    >
+      <div
+        className={`w-full max-w-md h-full border-l flex flex-col ${
+          isLight
+            ? 'bg-white border-slate-300 text-slate-900'
+            : 'bg-slate-900 border-slate-700 text-slate-100'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header (safe-area aware for iPhone Dynamic Island / PWA status bar) */}
+        <div
+          className={`px-4 pb-3 border-b flex items-center justify-between gap-2 ${
+            isLight ? 'border-slate-200' : 'border-slate-800'
+          }`}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}
+        >
+          <div className="min-w-0 flex-1">
+            <h2 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              お気に入りリスト ({visibleCircles.length}件){' '}
+              <span className="text-[10px] font-normal text-slate-500">v1.6 (待機列/コスプレ: C109 2027-01-01)</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 truncate">
+              {loadedSource ? `端末保存: ${loadedSource}` : '未読込（JSONを端末に取り込んで使用）'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowListDrawer(false)}
+            className="shrink-0 px-3 py-2 rounded-xl bg-slate-800 border border-slate-500 text-white text-xs font-bold flex items-center gap-1 shadow active:scale-95"
+            aria-label="お気に入りリストを閉じる"
+          >
+            <X className="w-4 h-4" />
+            <span>閉じる</span>
+          </button>
+        </div>
+
+        {/* Filter & JSON Import/Export */}
+        <div className="px-4 py-2.5 border-b border-slate-800 space-y-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setOnlyMapped(true)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${
+                onlyMapped ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              対応ホールのみ
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyMapped(false)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${
+                !onlyMapped ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              全ホール ({circles.length})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <Upload className="w-3.5 h-3.5 text-sky-400" />
+              <span>JSON読込</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-400" />
+              <span>JSON書出</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearCircles();
+                setImportMessage('端末内のお気に入りデータをクリアしました');
+              }}
+              className="py-1.5 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-rose-300 active:scale-95"
+              title="端末内データをクリア"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {importMessage && (
+            <div className="text-[11px] text-sky-300 bg-sky-950/60 border border-sky-800/60 rounded-lg px-2.5 py-1.5">
+              {importMessage}
+            </div>
+          )}
+        </div>
+
+        {/* Circle list */}
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-800/80">
+          {visibleCircles.map((c) => {
+            const parsed = parseSpaceCode(c.space);
+            const isMapped = parsed ? SUPPORTED_HALLS.has(parsed.hallKey) : false;
+            const dotColor = getCatalogColor(c.color);
+
+            return (
+              <div key={c.id} className="px-3 py-2.5 flex items-center gap-2">
+                {/* Main area: tap toggles visited ONLY */}
+                <button
+                  type="button"
+                  onClick={() => toggleVisited(c.id)}
+                  className="flex-1 min-w-0 text-left flex items-start gap-2.5 active:opacity-80"
+                >
+                  <div className="mt-0.5 shrink-0">
+                    {c.visited ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <Circle className="w-4 h-4 text-slate-500" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: dotColor }}
+                      />
+                      <span className={`font-bold ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
+                        {c.space}
+                      </span>
+                      <span className="text-slate-400">{getDayLabel(c.day)}</span>
+                      {c.priority && <Star className="w-3 h-3 fill-amber-400 text-amber-400" />}
+                    </div>
+                    <div
+                      className={`text-sm font-semibold truncate ${
+                        c.visited
+                          ? 'line-through text-slate-400'
+                          : isLight
+                            ? 'text-slate-900'
+                            : 'text-slate-100'
+                      }`}
+                    >
+                      {c.name}
+                    </div>
+                  </div>
+                </button>
+
+                {/* Priority ★ toggle button */}
+                <button
+                  type="button"
+                  onClick={() => togglePriority(c.id)}
+                  className={`shrink-0 p-2 rounded-lg border active:scale-95 ${
+                    c.priority
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-500'
+                  }`}
+                  title="最優先 ★ を切替"
+                >
+                  <Star className={`w-4 h-4 ${c.priority ? 'fill-amber-400 text-amber-400' : ''}`} />
+                </button>
+
+                {/* Jump to map button (West 1 + West 2) */}
+                {isMapped && parsed && (
+                  <button
+                    type="button"
+                    onClick={() => selectCircleAndFocus(c, parsed.spaceKey)}
+                    className="shrink-0 p-2 rounded-lg bg-slate-800 border border-slate-700 text-sky-300 active:scale-95"
+                    title="地図で表示"
+                  >
+                    <MapPin className="w-4 h-4" />
+                  </button>
+                )}
+
+                {/* Dedicated right-edge X button */}
+                {c.xHandle ? (
+                  <a
+                    href={`https://x.com/${c.xHandle}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 w-9 h-9 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 flex items-center justify-center active:scale-95"
+                    title={`@${c.xHandle}`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <div className="w-9 shrink-0" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer: Unobtrusive GitHub Issues feedback entry (outside patrol map) */}
+        <div
+          className={`px-4 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] ${
+            isLight ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-800 bg-slate-950/60 text-slate-400'
+          }`}
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+        >
+          <span className="leading-snug">
+            非公式テスト版（待機列の違い・バグ・要望はIssuesへ）
+          </span>
+          <a
+            href="https://github.com/tri3/comiket-map/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`shrink-0 min-h-[44px] px-3 rounded-xl border font-bold flex items-center gap-1.5 active:scale-95 ${
+              isLight
+                ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                : 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+            }`}
+          >
+            <MessageSquarePlus className="w-4 h-4 text-sky-500" />
+            <span>GitHub Issues</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

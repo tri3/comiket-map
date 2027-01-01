@@ -1,0 +1,1645 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import maplibregl from 'maplibre-gl';
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
+import { Camera, Compass, Info, Moon, Sun, Users, Wifi, WifiOff, Route as RouteIcon, X } from 'lucide-react';
+import { useMapStore } from '../store/useMapStore';
+import { generateWest1GeoData } from '../lib/west1Geometry';
+import { getCatalogColor, parseSpaceCode } from '../lib/spaceParser';
+import { buildWest1Route, SUPPORTED_HALLS } from '../lib/routeOptimizer';
+import { preloadOfflineSprites, registerOfflineCanvasSprites } from '../lib/canvasSprites';
+import { C109_QUEUE_DATASET, type QueueCategoryId } from '../data/queues/c109';
+import { C109_COSPLAY_DATASET } from '../data/cosplay/c109';
+import type { FavoriteCircle } from '../types';
+
+const OPENFREEMAP_LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+
+const OFFLINE_DARK_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  name: 'Comiket Offline Dark',
+  sources: {},
+  layers: [
+    {
+      id: 'background',
+      type: 'background',
+      paint: { 'background-color': '#0b1120' },
+    },
+  ],
+};
+
+const OFFLINE_LIGHT_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  name: 'Comiket Offline Light',
+  sources: {},
+  layers: [
+    {
+      id: 'background',
+      type: 'background',
+      paint: { 'background-color': '#f1f5f9' },
+    },
+  ],
+};
+
+const HIT_RADIUS_PX = 22; // 44x44px minimum tap target
+const NEARBY_FAV_RADIUS_PX = 84;
+
+export function ComiketMap() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const cameraRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [styleError, setStyleError] = useState(false);
+
+  const circles = useMapStore((s) => s.circles);
+  const dayFilter = useMapStore((s) => s.dayFilter);
+  const showVisited = useMapStore((s) => s.showVisited);
+  const showRoute = useMapStore((s) => s.showRoute);
+  const showQueues = useMapStore((s) => s.showQueues);
+  const activeQueueMode = useMapStore((s) => s.activeQueueMode);
+  const showCosplay = useMapStore((s) => s.showCosplay);
+  const priorityFirstRoute = useMapStore((s) => s.priorityFirstRoute);
+  const basemapMode = useMapStore((s) => s.basemapMode);
+  const orientationMode = useMapStore((s) => s.orientationMode);
+  const theme = useMapStore((s) => s.theme);
+  const setBasemapMode = useMapStore((s) => s.setBasemapMode);
+  const toggleOrientationMode = useMapStore((s) => s.toggleOrientationMode);
+  const toggleTheme = useMapStore((s) => s.toggleTheme);
+  const setShowRoute = useMapStore((s) => s.setShowRoute);
+  const setShowQueues = useMapStore((s) => s.setShowQueues);
+  const setActiveQueueMode = useMapStore((s) => s.setActiveQueueMode);
+  const setSelectedQueueCategory = useMapStore((s) => s.setSelectedQueueCategory);
+  const setShowCosplay = useMapStore((s) => s.setShowCosplay);
+  const setSelectedCosplayId = useMapStore((s) => s.setSelectedCosplayId);
+  const setOriginCircleId = useMapStore((s) => s.setOriginCircleId);
+  const isLight = theme === 'light';
+  const selectedSpaceKey = useMapStore((s) => s.selectedSpaceKey);
+  const originCircleId = useMapStore((s) => s.originCircleId);
+  const calibration = useMapStore((s) => s.calibration);
+  const focusRequest = useMapStore((s) => s.focusRequest);
+  const selectSpace = useMapStore((s) => s.selectSpace);
+
+  const west1Geo = useMemo(() => generateWest1GeoData(calibration), [calibration]);
+  // 3 locked orientations:
+  // - north:          bearingDeg - 180 (-33.4 deg, North/Station up, West halls vertical)
+  // - south:          bearingDeg       (146.6 deg, South/Sea up, 180 deg flip)
+  // - south_official: bearingDeg - 90  (56.6 deg, East up, South 1-2 matches official t->b left-to-right)
+  const targetBearing =
+    orientationMode === 'north'
+      ? calibration.bearingDeg - 180
+      : orientationMode === 'south'
+        ? calibration.bearingDeg
+        : calibration.bearingDeg - 90;
+
+  // Filter circles matching current day & visibility
+  const filteredCircles = useMemo(() => {
+    return circles.filter((c) => {
+      if (dayFilter !== 'all' && c.day !== dayFilter) return false;
+      if (!showVisited && c.visited) return false;
+      return true;
+    });
+  }, [circles, dayFilter, showVisited]);
+
+  // Map spaceKey -> FavoriteCircle[] (West 1-2 + South 1-2)
+  const favBySpaceKey = useMemo(() => {
+    const map = new Map<string, FavoriteCircle[]>();
+    for (const c of filteredCircles) {
+      const parsed = parseSpaceCode(c.space);
+      if (!parsed || !SUPPORTED_HALLS.has(parsed.hallKey)) continue;
+      const list = map.get(parsed.spaceKey) ?? [];
+      list.push(c);
+      map.set(parsed.spaceKey, list);
+    }
+    return map;
+  }, [filteredCircles]);
+
+  // Compute route in West 1 when enabled
+  const routeResult = useMemo(() => {
+    if (!showRoute) return null;
+    return buildWest1Route(filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, {
+      includeVisited: showVisited,
+      priorityFirst: priorityFirstRoute,
+    });
+  }, [showRoute, filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, showVisited, priorityFirstRoute]);
+
+  // Enrich spaces GeoJSON with favorite/priority/visited/selected/origin properties
+  const enrichedSpacesGeo = useMemo(() => {
+    const features = west1Geo.spaces.features.map((f) => {
+      const spaceKey = String(f.properties?.spaceKey ?? '');
+      const favs = favBySpaceKey.get(spaceKey) ?? [];
+      const hasFav = favs.length > 0;
+      const isPriority = favs.some((c) => c.priority);
+      const allVisited = hasFav && favs.every((c) => c.visited);
+      const isOrigin = favs.some((c) => c.id === originCircleId);
+      const statusColor = allVisited
+        ? '#475569'
+        : hasFav
+          ? getCatalogColor(favs[0].color)
+          : '#1e293b';
+
+      return {
+        ...f,
+        properties: {
+          ...f.properties,
+          numLabel: String(f.properties?.num ?? '').padStart(2, '0'),
+          hasFav,
+          isPriority,
+          allVisited,
+          isOrigin,
+          isSelected: spaceKey === selectedSpaceKey,
+          fillColor: !hasFav
+            ? f.properties?.isWall
+              ? isLight
+                ? '#94a3b8'
+                : '#334155'
+              : isLight
+                ? '#cbd5e1'
+                : '#1e293b'
+            : statusColor,
+        },
+      };
+    });
+    return { type: 'FeatureCollection' as const, features };
+  }, [west1Geo.spaces, favBySpaceKey, originCircleId, selectedSpaceKey, isLight]);
+
+  // Favorite pin/badge GeoJSON (large tap-friendly markers at low/mid zoom)
+  const favoritePinsGeo = useMemo<FeatureCollection<Point>>(() => {
+    const features: Feature<Point>[] = [];
+    for (const [spaceKey, favs] of favBySpaceKey.entries()) {
+      const meta = west1Geo.spaceIndex.get(spaceKey);
+      if (!meta) continue;
+      const isPriority = favs.some((c) => c.priority);
+      const allVisited = favs.every((c) => c.visited);
+      const isOrigin = favs.some((c) => c.id === originCircleId);
+      const first = favs[0];
+      const badgeText = isOrigin
+        ? `起${meta.block}`
+        : allVisited
+          ? `✓${meta.block}`
+          : isPriority
+            ? `★${meta.block}`
+            : meta.block;
+
+      features.push({
+        type: 'Feature',
+        properties: {
+          spaceKey,
+          label: meta.label,
+          circleName: first.name,
+          badgeText,
+          color: allVisited ? '#64748b' : getCatalogColor(first.color),
+          isPriority,
+          allVisited,
+          isOrigin,
+          isSelected: spaceKey === selectedSpaceKey,
+          count: favs.length,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [meta.centerLng, meta.centerLat],
+        },
+      });
+    }
+    return { type: 'FeatureCollection', features };
+  }, [favBySpaceKey, west1Geo.spaceIndex, originCircleId, selectedSpaceKey]);
+
+  // Route line & numbered stops GeoJSON
+  const routeGeo = useMemo<{
+    line: FeatureCollection<LineString>;
+    stops: FeatureCollection<Point>;
+  }>(() => {
+    if (!routeResult || routeResult.stops.length === 0) {
+      return {
+        line: { type: 'FeatureCollection', features: [] },
+        stops: { type: 'FeatureCollection', features: [] },
+      };
+    }
+
+    const coords = routeResult.pathLngLat;
+    const lineFeatures: Feature<LineString>[] =
+      coords.length >= 2
+        ? [
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'LineString', coordinates: coords },
+            },
+          ]
+        : [];
+
+    const stopFeatures: Feature<Point>[] = routeResult.stops.map((s, idx) => ({
+      type: 'Feature',
+      properties: {
+        order: String(idx + 1),
+        isOrigin: idx === 0,
+        spaceKey: s.meta.spaceKey,
+      },
+      geometry: {
+        type: 'Point',
+        coordinates: [s.meta.centerLng, s.meta.centerLat],
+      },
+    }));
+
+    return {
+      line: { type: 'FeatureCollection', features: lineFeatures },
+      stops: { type: 'FeatureCollection', features: stopFeatures },
+    };
+  }, [routeResult]);
+
+  // Filtered queue GeoJSON (empty when showQueues is OFF)
+  const queueGeo = useMemo(() => {
+    const empty = { type: 'FeatureCollection' as const, features: [] };
+    if (!showQueues) {
+      return {
+        areas: empty,
+        mainFlows: empty,
+        altFlows: empty,
+        extensionFlows: empty,
+        watermarkFlows: empty,
+        watermarkTips: empty,
+        wristbandZones: empty,
+        labels: empty,
+      };
+    }
+    const matchCat = (cat: string | undefined) =>
+      activeQueueMode === 'all' || cat === activeQueueMode;
+    return {
+      areas: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.areas.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      mainFlows: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.mainFlows.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      altFlows: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.altFlows.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      extensionFlows: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.extensionFlows.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      watermarkFlows: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.watermarkFlows.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      watermarkTips: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.watermarkTips.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      wristbandZones: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.wristbandZones.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+      labels: {
+        type: 'FeatureCollection' as const,
+        features: C109_QUEUE_DATASET.labels.features.filter((f) =>
+          matchCat(f.properties?.category)
+        ),
+      },
+    };
+  }, [showQueues, activeQueueMode]);
+
+  // Optional cosplay area & changing room GeoJSON (OFF by default)
+  const cosplayGeo = useMemo(() => {
+    const empty = { type: 'FeatureCollection' as const, features: [] };
+    if (!showCosplay) {
+      return { areas: empty, labels: empty };
+    }
+    return {
+      areas: C109_COSPLAY_DATASET.areas,
+      labels: C109_COSPLAY_DATASET.labels,
+    };
+  }, [showCosplay]);
+
+  // Keep latest data in refs for click handler
+  const latestRef = useRef({
+    favBySpaceKey,
+    west1Geo,
+    selectSpace,
+    showQueues,
+    setSelectedQueueCategory,
+    showCosplay,
+    setSelectedCosplayId,
+  });
+  latestRef.current = {
+    favBySpaceKey,
+    west1Geo,
+    selectSpace,
+    showQueues,
+    setSelectedQueueCategory,
+    showCosplay,
+    setSelectedCosplayId,
+  };
+
+  // Helper to attach all custom sources & layers after style load
+  const attachOverlayLayers = (map: maplibregl.Map) => {
+    const emptyFC = { type: 'FeatureCollection' as const, features: [] };
+
+    if (!map.getSource('hall-bounds')) {
+      map.addSource('hall-bounds', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('spaces')) {
+      map.addSource('spaces', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('block-labels')) {
+      map.addSource('block-labels', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('route-line')) {
+      map.addSource('route-line', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('route-stops')) {
+      map.addSource('route-stops', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('favorite-pins')) {
+      map.addSource('favorite-pins', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-areas')) {
+      map.addSource('queue-areas', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-flows-main')) {
+      map.addSource('queue-flows-main', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-flows-alt')) {
+      map.addSource('queue-flows-alt', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-flows-ext')) {
+      map.addSource('queue-flows-ext', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-flows-wm')) {
+      map.addSource('queue-flows-wm', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-flows-wm-tips')) {
+      map.addSource('queue-flows-wm-tips', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-wristband-zones')) {
+      map.addSource('queue-wristband-zones', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('queue-labels')) {
+      map.addSource('queue-labels', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('cosplay-areas')) {
+      map.addSource('cosplay-areas', { type: 'geojson', data: emptyFC });
+    }
+    if (!map.getSource('cosplay-labels')) {
+      map.addSource('cosplay-labels', { type: 'geojson', data: emptyFC });
+    }
+
+    if (!map.getLayer('hall-bounds-fill')) {
+      map.addLayer({
+        id: 'hall-bounds-fill',
+        type: 'fill',
+        source: 'hall-bounds',
+        paint: {
+          'fill-color': [
+            'case',
+            ['boolean', ['get', 'active'], false],
+            isLight ? '#e2e8f0' : '#0f172a',
+            isLight ? '#cbd5e1' : '#1e293b',
+          ],
+          'fill-opacity': ['case', ['boolean', ['get', 'active'], false], isLight ? 0.94 : 0.88, 0.5],
+        },
+      });
+    }
+
+    if (!map.getLayer('hall-bounds-line')) {
+      map.addLayer({
+        id: 'hall-bounds-line',
+        type: 'line',
+        source: 'hall-bounds',
+        paint: {
+          'line-color': [
+            'case',
+            ['boolean', ['get', 'active'], false],
+            isLight ? '#0284c7' : '#38bdf8',
+            '#64748b',
+          ],
+          'line-width': ['case', ['boolean', ['get', 'active'], false], 2.5, 1.2],
+          'line-dasharray': [2, 1],
+        },
+      });
+    }
+
+    if (!map.getLayer('spaces-fill')) {
+      map.addLayer({
+        id: 'spaces-fill',
+        type: 'fill',
+        source: 'spaces',
+        minzoom: 16.2,
+        paint: {
+          'fill-color': ['get', 'fillColor'],
+          'fill-opacity': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            0.98,
+            ['boolean', ['get', 'hasFav'], false],
+            0.9,
+            0.78,
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer('spaces-outline')) {
+      map.addLayer({
+        id: 'spaces-outline',
+        type: 'line',
+        source: 'spaces',
+        minzoom: 16.5,
+        paint: {
+          'line-color': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            isLight ? '#0f172a' : '#ffffff',
+            ['boolean', ['get', 'isOrigin'], false],
+            isLight ? '#059669' : '#34d399',
+            ['boolean', ['get', 'isPriority'], false],
+            isLight ? '#b45309' : '#fde047',
+            ['boolean', ['get', 'hasFav'], false],
+            isLight ? '#0f172a' : '#f8fafc',
+            isLight ? '#64748b' : '#475569',
+          ],
+          'line-width': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            3.2,
+            ['boolean', ['get', 'isPriority'], false],
+            2.2,
+            ['boolean', ['get', 'hasFav'], false],
+            1.6,
+            0.6,
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer('route-line-layer')) {
+      map.addLayer({
+        id: 'route-line-layer',
+        type: 'line',
+        source: 'route-line',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#38bdf8',
+          'line-width': 3.5,
+          'line-opacity': 0.9,
+          'line-dasharray': [1.5, 1.2],
+        },
+      });
+    }
+
+    // Large tap-friendly favorite badge circles
+    if (!map.getLayer('favorite-pins-halo')) {
+      map.addLayer({
+        id: 'favorite-pins-halo',
+        type: 'circle',
+        source: 'favorite-pins',
+        paint: {
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            15, 10,
+            18, 15,
+            20, 18,
+          ],
+          'circle-color': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            '#38bdf8',
+            ['boolean', ['get', 'isOrigin'], false],
+            '#10b981',
+            ['boolean', ['get', 'isPriority'], false],
+            '#facc15',
+            '#ffffff',
+          ],
+          'circle-opacity': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            0.55,
+            ['boolean', ['get', 'isPriority'], false],
+            0.35,
+            0.16,
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer('favorite-pins-circle')) {
+      map.addLayer({
+        id: 'favorite-pins-circle',
+        type: 'circle',
+        source: 'favorite-pins',
+        paint: {
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            15, 6.5,
+            18, 10.5,
+            20, 12.5,
+          ],
+          'circle-color': ['get', 'color'],
+          'circle-stroke-width': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            3,
+            ['boolean', ['get', 'isOrigin'], false],
+            2.8,
+            ['boolean', ['get', 'isPriority'], false],
+            2.4,
+            1.6,
+          ],
+          'circle-stroke-color': [
+            'case',
+            ['boolean', ['get', 'isOrigin'], false],
+            '#34d399',
+            ['boolean', ['get', 'isPriority'], false],
+            '#fde047',
+            '#ffffff',
+          ],
+        },
+      });
+    }
+
+    if (!map.getLayer('route-stops-circle')) {
+      map.addLayer({
+        id: 'route-stops-circle',
+        type: 'circle',
+        source: 'route-stops',
+        paint: {
+          'circle-radius': 9,
+          'circle-color': ['case', ['boolean', ['get', 'isOrigin'], false], '#10b981', '#0284c7'],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+          'circle-translate': [11, -11],
+        },
+      });
+    }
+
+    // Offline-safe Canvas2D sprite symbol layers (works 100% in airplane mode with Japanese fonts)
+    if (!map.getLayer('block-labels-text')) {
+      map.addLayer({
+        id: 'block-labels-text',
+        type: 'symbol',
+        source: 'block-labels',
+        minzoom: 16.2,
+        layout: {
+          'icon-image': ['concat', `lbl-block-${theme}:`, ['get', 'label']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 16.2, 0.72, 18.5, 1.0, 20, 1.15],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+    }
+
+    if (!map.getLayer('spaces-label')) {
+      map.addLayer({
+        id: 'spaces-label',
+        type: 'symbol',
+        source: 'spaces',
+        minzoom: 18.3,
+        layout: {
+          'icon-image': ['concat', `lbl-space-${theme}:`, ['get', 'numLabel']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 18.3, 0.45, 19.2, 0.72, 20.0, 1.0, 21.2, 1.35],
+          'icon-padding': 0,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+    }
+
+    if (!map.getLayer('favorite-pins-label')) {
+      map.addLayer({
+        id: 'favorite-pins-label',
+        type: 'symbol',
+        source: 'favorite-pins',
+        layout: {
+          'icon-image': ['concat', 'lbl-pin:', ['get', 'badgeText']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.75, 18, 1.0, 20, 1.15],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+    }
+
+    if (!map.getLayer('favorite-name-label')) {
+      map.addLayer({
+        id: 'favorite-name-label',
+        type: 'symbol',
+        source: 'favorite-pins',
+        minzoom: 17.6,
+        layout: {
+          'icon-image': ['concat', `lbl-favname-${theme}:`, ['get', 'label'], ' ', ['get', 'circleName']],
+          'icon-anchor': 'top',
+          'icon-offset': [0, 14],
+          'icon-allow-overlap': false,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-stops-label')) {
+      map.addLayer({
+        id: 'route-stops-label',
+        type: 'symbol',
+        source: 'route-stops',
+        layout: {
+          'icon-image': ['concat', 'lbl-stop:', ['get', 'order']],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-translate': [11, -11],
+        },
+      });
+    }
+
+    // Queue & detour layers (dimmed automatically at high indoor zoom so circle spaces stay clear)
+    if (!map.getLayer('queue-areas-fill')) {
+      map.addLayer({
+        id: 'queue-areas-fill',
+        type: 'fill',
+        source: 'queue-areas',
+        paint: {
+          'fill-color': ['get', 'color'],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.30, 18.0, 0.08],
+        },
+      });
+    }
+    if (!map.getLayer('queue-areas-outline')) {
+      map.addLayer({
+        id: 'queue-areas-outline',
+        type: 'line',
+        source: 'queue-areas',
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 2.5,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.9, 18.0, 0.25],
+          'line-dasharray': [2, 1.5],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-ext-line')) {
+      map.addLayer({
+        id: 'queue-flows-ext-line',
+        type: 'line',
+        source: 'queue-flows-ext',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 3.2,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.72, 18.0, 0.18],
+          'line-dasharray': [2.2, 1.8],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-ext-arrows')) {
+      map.addLayer({
+        id: 'queue-flows-ext-arrows',
+        type: 'symbol',
+        source: 'queue-flows-ext',
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 75,
+          'icon-image': ['concat', 'queue-arrow:', ['get', 'color']],
+          'icon-size': 0.72,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-rotation-alignment': 'map',
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.72, 18.0, 0.18],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-alt-line')) {
+      map.addLayer({
+        id: 'queue-flows-alt-line',
+        type: 'line',
+        source: 'queue-flows-alt',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 2.6,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.78, 18.0, 0.2],
+          'line-dasharray': [1.5, 1.5],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-main-line')) {
+      map.addLayer({
+        id: 'queue-flows-main-line',
+        type: 'line',
+        source: 'queue-flows-main',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 4.2,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.92, 18.0, 0.22],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-main-arrows')) {
+      map.addLayer({
+        id: 'queue-flows-main-arrows',
+        type: 'symbol',
+        source: 'queue-flows-main',
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 55,
+          'icon-image': ['concat', 'queue-arrow:', ['get', 'color']],
+          'icon-size': 0.85,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-rotation-alignment': 'map',
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.95, 18.0, 0.22],
+        },
+      });
+    }
+    if (!map.getLayer('queue-wristband-glow')) {
+      map.addLayer({
+        id: 'queue-wristband-glow',
+        type: 'line',
+        source: 'queue-wristband-zones',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#eab308',
+          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14.0, 6, 15.5, 16, 16.5, 30, 18.0, 38],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.36, 18.2, 0.14],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-wm-line')) {
+      map.addLayer({
+        id: 'queue-flows-wm-line',
+        type: 'line',
+        source: 'queue-flows-wm',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14.0, 4, 15.5, 10, 16.5, 20, 18.0, 26],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.34, 18.2, 0.14],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-wm-arrows')) {
+      map.addLayer({
+        id: 'queue-flows-wm-arrows',
+        type: 'symbol',
+        source: 'queue-flows-wm',
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 72,
+          'icon-image': ['concat', 'queue-wm-arrow:', ['get', 'color']],
+          'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 14.0, 0.22, 15.5, 0.45, 16.5, 0.85, 18.0, 1.05],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-rotation-alignment': 'map',
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.45, 18.2, 0.16],
+        },
+      });
+    }
+    if (!map.getLayer('queue-flows-wm-tip-arrows')) {
+      map.addLayer({
+        id: 'queue-flows-wm-tip-arrows',
+        type: 'symbol',
+        source: 'queue-flows-wm-tips',
+        layout: {
+          'icon-image': ['concat', 'queue-wm-arrow:', ['get', 'color']],
+          'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 14.0, 0.28, 15.5, 0.72, 16.5, 1.48, 18.0, 1.95],
+          'icon-rotate': ['get', 'rotate'],
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.85, 18.2, 0.32],
+        },
+      });
+    }
+    if (!map.getLayer('queue-labels-layer')) {
+      map.addLayer({
+        id: 'queue-labels-layer',
+        type: 'symbol',
+        source: 'queue-labels',
+        layout: {
+          'icon-image': ['concat', `lbl-queue-${theme}:`, ['get', 'color'], '|', ['get', 'kind'], '|', ['get', 'text']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.82, 16, 1.0],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 1.0, 18.0, 0.25],
+        },
+      });
+    }
+
+    // Optional Cosplay Area & Changing Room layers (auto-dimmed when zoomed deep into circle halls)
+    if (!map.getLayer('cosplay-areas-fill')) {
+      map.addLayer({
+        id: 'cosplay-areas-fill',
+        type: 'fill',
+        source: 'cosplay-areas',
+        paint: {
+          'fill-color': ['get', 'color'],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.26, 18.0, 0.07],
+        },
+      });
+    }
+    if (!map.getLayer('cosplay-areas-outline')) {
+      map.addLayer({
+        id: 'cosplay-areas-outline',
+        type: 'line',
+        source: 'cosplay-areas',
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 2.4,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 0.9, 18.0, 0.24],
+          'line-dasharray': [2, 1.2],
+        },
+      });
+    }
+    if (!map.getLayer('cosplay-labels-layer')) {
+      map.addLayer({
+        id: 'cosplay-labels-layer',
+        type: 'symbol',
+        source: 'cosplay-labels',
+        layout: {
+          'icon-image': ['concat', `lbl-cosplay-${theme}:`, ['get', 'color'], '|', ['get', 'kind'], '|', ['get', 'text']],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.82, 16, 1.0],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 16.8, 1.0, 18.0, 0.25],
+        },
+      });
+    }
+  };
+
+  // Initialize MapLibre instance (re-initializes cleanly when basemapMode or theme changes, preserving camera)
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const initialStyle =
+      basemapMode === 'offline'
+        ? theme === 'light'
+          ? OFFLINE_LIGHT_STYLE
+          : OFFLINE_DARK_STYLE
+        : theme === 'light'
+          ? OPENFREEMAP_LIGHT_STYLE
+          : OPENFREEMAP_DARK_STYLE;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: initialStyle,
+      center: cameraRef.current?.center ?? west1Geo.centerLngLat,
+      zoom: cameraRef.current?.zoom ?? 18.1,
+      bearing: targetBearing,
+      pitch: 0,
+      maxZoom: 21.5,
+      minZoom: 14,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      attributionControl: false,
+    });
+    map.touchZoomRotate.disableRotation();
+    registerOfflineCanvasSprites(map);
+
+    mapRef.current = map;
+
+    const onStyleLoad = () => {
+      preloadOfflineSprites(map, theme);
+      attachOverlayLayers(map);
+      setMapReady(true);
+    };
+
+    map.on('style.load', onStyleLoad);
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      cameraRef.current = { center: [c.lng, c.lat], zoom: map.getZoom() };
+    });
+
+    map.on('error', () => {
+      // If remote basemap fails (offline at venue), gracefully fall back to offline dark mode
+      if (basemapMode === 'osm' && !navigator.onLine) {
+        setStyleError(true);
+        setBasemapMode('offline');
+      }
+    });
+
+    // Smart Tap Handler: 44x44px hit box + favorite-priority smart snap + queue detail sheet
+    map.on('click', (e) => {
+      const {
+        favBySpaceKey: favMap,
+        west1Geo: geo,
+        selectSpace: doSelect,
+        showQueues: queuesVisible,
+        setSelectedQueueCategory: openQueueSheet,
+        showCosplay: cosplayVisible,
+        setSelectedCosplayId: openCosplaySheet,
+      } = latestRef.current;
+
+      const hitBbox: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [e.point.x - HIT_RADIUS_PX, e.point.y - HIT_RADIUS_PX],
+        [e.point.x + HIT_RADIUS_PX, e.point.y + HIT_RADIUS_PX],
+      ];
+
+      const queryLayers = ['favorite-pins-circle', 'spaces-fill'].filter((id) =>
+        Boolean(map.getLayer(id))
+      );
+      const hitFeatures = queryLayers.length > 0
+        ? map.queryRenderedFeatures(hitBbox, { layers: queryLayers })
+        : [];
+
+      const distPx = (spaceKey: string): number => {
+        const meta = geo.spaceIndex.get(spaceKey);
+        if (!meta) return Infinity;
+        const projected = map.project([meta.centerLng, meta.centerLat]);
+        return Math.hypot(projected.x - e.point.x, projected.y - e.point.y);
+      };
+
+      const candidateKeys = new Set<string>();
+      for (const f of hitFeatures) {
+        const key = f.properties?.spaceKey;
+        if (typeof key === 'string' && key) candidateKeys.add(key);
+      }
+
+      if (candidateKeys.size === 0) {
+        if (cosplayVisible) {
+          const cosplayLayers = ['cosplay-labels-layer', 'cosplay-areas-fill'].filter((id) =>
+            Boolean(map.getLayer(id))
+          );
+          const cHits = cosplayLayers.length > 0
+            ? map.queryRenderedFeatures(hitBbox, { layers: cosplayLayers })
+            : [];
+          const cId = cHits[0]?.properties?.id as string | undefined;
+          if (cId) {
+            openCosplaySheet(cId);
+            return;
+          }
+        }
+        if (queuesVisible) {
+          const queueQueryLayers = [
+            'queue-labels-layer',
+            'queue-flows-main-line',
+            'queue-flows-alt-line',
+            'queue-flows-ext-line',
+            'queue-areas-fill',
+          ].filter((id) => Boolean(map.getLayer(id)));
+          const qHits = queueQueryLayers.length > 0
+            ? map.queryRenderedFeatures(hitBbox, { layers: queueQueryLayers })
+            : [];
+          const qCat = qHits[0]?.properties?.category as QueueCategoryId | undefined;
+          if (qCat) {
+            openQueueSheet(qCat);
+            return;
+          }
+        }
+        doSelect(null, []);
+        openQueueSheet(null);
+        openCosplaySheet(null);
+        return;
+      }
+
+      openQueueSheet(null);
+      openCosplaySheet(null);
+
+      // Separate favorites vs normal spaces in the 44x44px hit box
+      const hitFavs: string[] = [];
+      const hitOthers: string[] = [];
+      for (const key of candidateKeys) {
+        if (favMap.has(key)) {
+          hitFavs.push(key);
+        } else {
+          hitOthers.push(key);
+        }
+      }
+
+      hitFavs.sort((a, b) => distPx(a) - distPx(b));
+      hitOthers.sort((a, b) => distPx(a) - distPx(b));
+
+      // Favorite-priority smart snap!
+      const chosenKey = hitFavs.length > 0 ? hitFavs[0] : hitOthers[0];
+
+      // Gather nearby favorites within wider radius for quick-switch chips in bottom sheet
+      const nearbyFavs: { key: string; dist: number }[] = [];
+      for (const favKey of favMap.keys()) {
+        if (favKey === chosenKey) continue;
+        const d = distPx(favKey);
+        if (d <= NEARBY_FAV_RADIUS_PX) {
+          nearbyFavs.push({ key: favKey, dist: d });
+        }
+      }
+      nearbyFavs.sort((a, b) => a.dist - b.dist);
+
+      const nearbyKeys = [
+        chosenKey,
+        ...nearbyFavs.slice(0, 6).map((x) => x.key),
+        ...hitOthers.filter((k) => k !== chosenKey).slice(0, 2),
+      ];
+
+      const favCircles = favMap.get(chosenKey);
+      doSelect(chosenKey, nearbyKeys, favCircles?.[0]?.id ?? null);
+    });
+
+    return () => {
+      setMapReady(false);
+      map.remove();
+      mapRef.current = null;
+    };
+    // Re-create only when basemapMode or theme changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemapMode, theme]);
+
+  // Sync GeoJSON sources whenever data or calibration updates
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const setData = (id: string, data: GeoJSON.GeoJSON) => {
+      const src = map.getSource(id) as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(data);
+    };
+
+    setData('hall-bounds', west1Geo.hallBounds);
+    setData('block-labels', west1Geo.blockLabels);
+    setData('spaces', enrichedSpacesGeo);
+    setData('favorite-pins', favoritePinsGeo);
+    setData('route-line', routeGeo.line);
+    setData('route-stops', routeGeo.stops);
+    setData('queue-areas', queueGeo.areas);
+    setData('queue-flows-main', queueGeo.mainFlows);
+    setData('queue-flows-alt', queueGeo.altFlows);
+    setData('queue-flows-ext', queueGeo.extensionFlows);
+    setData('queue-flows-wm', queueGeo.watermarkFlows);
+    setData('queue-flows-wm-tips', queueGeo.watermarkTips);
+    setData('queue-wristband-zones', queueGeo.wristbandZones);
+    setData('queue-labels', queueGeo.labels);
+    setData('cosplay-areas', cosplayGeo.areas);
+    setData('cosplay-labels', cosplayGeo.labels);
+  }, [mapReady, west1Geo, enrichedSpacesGeo, favoritePinsGeo, routeGeo, queueGeo, cosplayGeo]);
+
+  // Smoothly rotate when orientationMode (North-up <-> South-up) changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.easeTo({ bearing: targetBearing, pitch: 0, duration: 350 });
+  }, [mapReady, targetBearing]);
+
+  // Handle focus requests (from search or list drawer)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusRequest) return;
+    const meta = west1Geo.spaceIndex.get(focusRequest.spaceKey);
+    if (!meta) return;
+
+    map.flyTo({
+      center: [meta.centerLng, meta.centerLat],
+      zoom: Math.max(map.getZoom(), 19.2),
+      bearing: targetBearing,
+      duration: 500,
+    });
+  }, [focusRequest, west1Geo.spaceIndex, targetBearing]);
+
+  const focusHall = (
+    hall: 'west1' | 'west2' | 'south1' | 'south2' | 'east1' | 'east2' | 'east3' | 'east7' | 'all'
+  ) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const center: [number, number] =
+      hall === 'west1'
+        ? west1Geo.centerLngLat
+        : hall === 'west2'
+          ? west1Geo.west2CenterLngLat
+          : hall === 'south1'
+            ? west1Geo.south1CenterLngLat
+            : hall === 'south2'
+              ? west1Geo.south2CenterLngLat
+              : hall === 'east1'
+                ? west1Geo.east1CenterLngLat
+                : hall === 'east2'
+                  ? west1Geo.east2CenterLngLat
+                  : hall === 'east3'
+                    ? west1Geo.east3CenterLngLat
+                    : hall === 'east7'
+                      ? west1Geo.east7CenterLngLat
+                      : [
+                          (west1Geo.west12CenterLngLat[0] + west1Geo.east13CenterLngLat[0]) / 2,
+                          (west1Geo.south12CenterLngLat[1] + west1Geo.east7CenterLngLat[1]) / 2,
+                        ];
+    const zoom = hall === 'all' ? 15.3 : 17.9;
+    map.flyTo({
+      center,
+      zoom,
+      bearing: targetBearing,
+      pitch: 0,
+      duration: 450,
+    });
+  };
+
+  return (
+    <div className="relative w-full h-full">
+      <div ref={containerRef} className="w-full h-full" />
+
+      {/* Subtle 4-direction watermark overlay (safe-area aware, legible on both light OSM & dark offline) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-10 select-none overflow-hidden"
+      >
+        <div
+          className="absolute left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/55 border border-slate-700/40 text-[11px] font-bold tracking-[0.2em] text-slate-100/80 backdrop-blur-[2px] whitespace-nowrap"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+        >
+          {orientationMode === 'north'
+            ? '▲ 北 NORTH（駅側）'
+            : orientationMode === 'south'
+              ? '▲ 南 SOUTH（海側）'
+              : '▲ 東 EAST（南ホール奥側）'}
+        </div>
+        <div
+          className="absolute left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/50 border border-slate-700/35 text-[11px] font-bold tracking-[0.2em] text-slate-200/70 backdrop-blur-[2px] whitespace-nowrap"
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+        >
+          {orientationMode === 'north'
+            ? '▼ 南 SOUTH（海側）'
+            : orientationMode === 'south'
+              ? '▼ 北 NORTH（駅側）'
+              : '▼ 西 WEST（南コンコース側）'}
+        </div>
+        <div className="absolute left-1.5 top-1/2 -translate-y-1/2 px-1 py-2 rounded-full bg-slate-950/50 border border-slate-700/35 text-[11px] font-bold tracking-widest text-slate-200/75 backdrop-blur-[2px] [writing-mode:vertical-rl]">
+          {orientationMode === 'north'
+            ? '西 WEST'
+            : orientationMode === 'south'
+              ? '東 EAST'
+              : '北 NORTH'}
+        </div>
+        <div className="absolute right-1.5 top-1/2 -translate-y-1/2 px-1 py-2 rounded-full bg-slate-950/50 border border-slate-700/35 text-[11px] font-bold tracking-widest text-slate-200/75 backdrop-blur-[2px] [writing-mode:vertical-rl]">
+          {orientationMode === 'north'
+            ? '東 EAST'
+            : orientationMode === 'south'
+              ? '西 WEST'
+              : '南 SOUTH'}
+        </div>
+      </div>
+
+      {/* Right-side floating map controls (thumb-reachable) */}
+      <div className="fixed right-3 top-28 z-20 flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={toggleOrientationMode}
+          className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            orientationMode === 'south'
+              ? 'bg-indigo-600/90 border-indigo-400 text-white'
+              : orientationMode === 'south_official'
+                ? 'bg-teal-600/90 border-teal-400 text-white'
+                : 'bg-slate-900/90 border-slate-700/80 text-slate-100'
+          }`}
+          title="北上 (N↑) / 南上 (S↑) / 南横 (東↑) を切替"
+        >
+          <Compass
+            className={`w-4 h-4 transition-transform ${
+              orientationMode === 'south'
+                ? 'rotate-180 text-amber-300'
+                : orientationMode === 'south_official'
+                  ? 'rotate-90 text-teal-200'
+                  : 'text-sky-400'
+            }`}
+          />
+          <span>
+            {orientationMode === 'north'
+              ? '北上 (N↑)'
+              : orientationMode === 'south'
+                ? '南上 (S↑)'
+                : '南横 (東↑)'}
+          </span>
+        </button>
+
+        <div className="flex flex-col gap-1 rounded-xl bg-slate-900/90 border border-slate-700/80 p-1 shadow-lg backdrop-blur">
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => focusHall('west1')}
+              className="flex-1 px-2 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-100 text-xs font-bold active:scale-95"
+              title="西1ホールへ移動"
+            >
+              西1
+            </button>
+            <button
+              type="button"
+              onClick={() => focusHall('west2')}
+              className="flex-1 px-2 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-100 text-xs font-bold active:scale-95"
+              title="西2ホールへ移動"
+            >
+              西2
+            </button>
+          </div>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => focusHall('south1')}
+              className="flex-1 px-2 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-sky-200 text-xs font-bold active:scale-95"
+              title="南1ホールへ移動"
+            >
+              南1
+            </button>
+            <button
+              type="button"
+              onClick={() => focusHall('south2')}
+              className="flex-1 px-2 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-sky-200 text-xs font-bold active:scale-95"
+              title="南2ホールへ移動"
+            >
+              南2
+            </button>
+          </div>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => focusHall('east1')}
+              className="flex-1 px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-200 text-[11px] font-bold active:scale-95"
+              title="東1ホールへ移動"
+            >
+              東1
+            </button>
+            <button
+              type="button"
+              onClick={() => focusHall('east2')}
+              className="flex-1 px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-200 text-[11px] font-bold active:scale-95"
+              title="東2ホールへ移動"
+            >
+              東2
+            </button>
+            <button
+              type="button"
+              onClick={() => focusHall('east3')}
+              className="flex-1 px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-200 text-[11px] font-bold active:scale-95"
+              title="東3ホールへ移動"
+            >
+              東3
+            </button>
+          </div>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => focusHall('east7')}
+              className="flex-1 px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-300 text-[11px] font-bold active:scale-95"
+              title="東7ホールへ移動"
+            >
+              東7
+            </button>
+            <button
+              type="button"
+              onClick={() => focusHall('all')}
+              className="flex-1 px-2 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold active:scale-95"
+              title="全ホール（西・南・東）を表示"
+            >
+              全会場
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowRoute(!showRoute)}
+          className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            showRoute
+              ? 'bg-sky-600/90 border-sky-400 text-white'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-200'
+          }`}
+          title="巡回ルート表示切替"
+        >
+          <RouteIcon className="w-4 h-4" />
+          <span>ルート</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showQueues;
+            setShowQueues(next);
+            if (next && mapRef.current && mapRef.current.getZoom() > 15.5) {
+              mapRef.current.flyTo({
+                center: [139.7920, 35.6318],
+                zoom: 14.5,
+                bearing: targetBearing,
+                duration: 500,
+              });
+            }
+          }}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            showQueues
+              ? 'bg-orange-600/90 border-orange-400 text-white'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-200'
+          }`}
+          title="待機列・迂回コース表示切替"
+        >
+          <Users className="w-4 h-4" />
+          <span>待機列</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showCosplay;
+            setShowCosplay(next);
+            if (next && mapRef.current && mapRef.current.getZoom() > 16.0) {
+              mapRef.current.flyTo({
+                center: [139.7945, 35.6305],
+                zoom: 15.2,
+                bearing: targetBearing,
+                duration: 500,
+              });
+            }
+          }}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            showCosplay
+              ? 'bg-pink-600/90 border-pink-400 text-white'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-200'
+          }`}
+          title="コスプレエリア・更衣室表示切替（任意レイヤー）"
+        >
+          <Camera className="w-4 h-4" />
+          <span>コスプレ</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            isLight
+              ? 'bg-white/92 border-slate-300 text-slate-800'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-100'
+          }`}
+          title="ダーク / ライトテーマ切替"
+        >
+          {isLight ? (
+            <>
+              <Sun className="w-4 h-4 text-amber-500" />
+              <span>ライト</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-4 h-4 text-indigo-300" />
+              <span>ダーク</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setBasemapMode(basemapMode === 'osm' ? 'offline' : 'osm')}
+          className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            basemapMode === 'offline'
+              ? 'bg-amber-600/90 border-amber-400 text-white'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-200'
+          }`}
+          title="実地図 / オフライン白地図モード切替"
+        >
+          {basemapMode === 'offline' ? (
+            <>
+              <WifiOff className="w-4 h-4" />
+              <span>オフライン</span>
+            </>
+          ) : (
+            <>
+              <Wifi className="w-4 h-4 text-emerald-400" />
+              <span>実地図</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Route summary pill when route is active */}
+      {showRoute && routeResult && routeResult.stops.length > 0 && (
+        <div
+          className={`fixed left-3 top-28 z-20 px-3 py-2 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[240px] ${
+            isLight
+              ? 'bg-white/95 border-sky-400 text-slate-900'
+              : 'bg-slate-900/92 border-sky-500/50 text-slate-100'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className={`font-bold flex items-center gap-1 ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
+              <RouteIcon className="w-3.5 h-3.5" />
+              <span>巡回ルート ({routeResult.stops.length}件)</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOriginCircleId(null);
+                setShowRoute(false);
+              }}
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 active:scale-95 ${
+                isLight
+                  ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
+                  : 'bg-rose-500/20 text-rose-200 border border-rose-400/50 hover:bg-rose-500/30'
+              }`}
+              title="ルートと起点設定を消去"
+            >
+              <X className="w-3 h-3" />
+              <span>消去</span>
+            </button>
+          </div>
+          {routeResult.hallOrder.length > 0 && (
+            <div className={`text-[11px] font-semibold mt-0.5 ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
+              順: {routeResult.hallOrder.join(' → ')}
+            </div>
+          )}
+          <div className={`mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+            起点:{' '}
+            <span className={`font-semibold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
+              {routeResult.stops[0].circle.name}
+            </span>
+          </div>
+          <div className={`mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
+          </div>
+        </div>
+      )}
+
+      {/* Queue legend & 3-category switcher card when showQueues is active */}
+      {showQueues && (
+        <div
+          className={`fixed left-3 z-20 px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[252px] space-y-2 ${
+            showRoute && routeResult && routeResult.stops.length > 0 ? 'top-[226px]' : 'top-28'
+          } ${
+            isLight
+              ? 'bg-white/96 border-orange-400 text-slate-900'
+              : 'bg-slate-900/94 border-orange-500/60 text-slate-100'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className={`font-bold flex items-center gap-1 ${isLight ? 'text-orange-700' : 'text-orange-300'}`}>
+              <Users className="w-3.5 h-3.5" />
+              <span>{C109_QUEUE_DATASET.eventId} 待機列 ({C109_QUEUE_DATASET.versionDate})</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowQueues(false)}
+              className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg ${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-400 hover:text-white'}`}
+              aria-label="待機列表示を閉じる"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* 3-category single-select buttons + All (>= 44px touch targets) */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {C109_QUEUE_DATASET.categories.map((cat) => {
+              const active = activeQueueMode === cat.category;
+              return (
+                <button
+                  key={cat.category}
+                  type="button"
+                  onClick={() => setActiveQueueMode(cat.category)}
+                  className={`min-h-[44px] px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 border transition active:scale-95 ${
+                    active
+                      ? isLight
+                        ? 'bg-slate-900 border-slate-900 text-white shadow'
+                        : 'bg-slate-100 border-white text-slate-900 shadow'
+                      : isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-700'
+                        : 'bg-slate-800/80 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: cat.color }}
+                  />
+                  <span className="truncate">{cat.shortLabel}</span>
+                </button>
+              );
+            })}
+            {C109_QUEUE_DATASET.categories.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setActiveQueueMode('all')}
+                className={`min-h-[44px] px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center border transition active:scale-95 ${
+                  activeQueueMode === 'all'
+                    ? isLight
+                      ? 'bg-slate-900 border-slate-900 text-white shadow'
+                      : 'bg-slate-100 border-white text-slate-900 shadow'
+                    : isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-700'
+                      : 'bg-slate-800/80 border-slate-700 text-slate-300'
+                }`}
+              >
+                全部表示
+              </button>
+            )}
+          </div>
+          {C109_QUEUE_DATASET.categories.length === 1 && (
+            <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              ※東・午前／午後入場は一旦停止中（西南・午前に集中）
+            </div>
+          )}
+
+          {/* Active category concise legend + detail button */}
+          {(() => {
+            const curCat =
+              C109_QUEUE_DATASET.categories.find((c) => c.category === activeQueueMode) ??
+              C109_QUEUE_DATASET.categories[0];
+            return (
+              <div className="space-y-1.5">
+                <div className={`text-[10px] leading-snug space-y-0.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                  <div>
+                    <span className="font-bold">待機:</span> {curCat.waitAreaLabel}
+                  </div>
+                  <div>
+                    <span className="font-bold">入口:</span> {curCat.entryLabel}
+                  </div>
+                  <div className={isLight ? 'text-amber-800 font-semibold' : 'text-amber-300 font-semibold'}>
+                    ※当日のスタッフ・警備員の誘導を優先
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedQueueCategory(curCat.category)}
+                  className={`w-full min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border active:scale-95 ${
+                    isLight
+                      ? 'bg-sky-600 border-sky-700 text-white'
+                      : 'bg-sky-600/90 border-sky-400 text-white'
+                  }`}
+                >
+                  <Info className="w-4 h-4" />
+                  <span>道順・情報源・未確認を見る</span>
+                </button>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Optional Cosplay area legend card when showCosplay is active (and showQueues is off, or compact below) */}
+      {showCosplay && !showQueues && (
+        <div
+          className={`fixed left-3 z-20 px-3 py-2.5 rounded-xl border text-xs shadow-lg backdrop-blur max-w-[248px] space-y-1.5 ${
+            showRoute && routeResult && routeResult.stops.length > 0 ? 'top-[226px]' : 'top-28'
+          } ${
+            isLight
+              ? 'bg-white/96 border-pink-400 text-slate-900'
+              : 'bg-slate-900/94 border-pink-500/60 text-slate-100'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className={`font-bold flex items-center gap-1 ${isLight ? 'text-pink-700' : 'text-pink-300'}`}>
+              <Camera className="w-3.5 h-3.5" />
+              <span>{C109_COSPLAY_DATASET.eventId} コスプレ・更衣室</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowCosplay(false)}
+              className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg ${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-400 hover:text-white'}`}
+              aria-label="コスプレエリア表示を閉じる"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className={`text-[10px] leading-snug ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+            東8内外・東7外・庭園・屋上展示場 ／ 更衣室: 会議棟(男6F/女1F)・TFT(西館2F)
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedCosplayId(C109_COSPLAY_DATASET.items[0].id)}
+            className={`w-full min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border active:scale-95 ${
+              isLight
+                ? 'bg-pink-600 border-pink-700 text-white'
+                : 'bg-pink-600/90 border-pink-400 text-white'
+            }`}
+          >
+            <Info className="w-4 h-4" />
+            <span>利用時間・更衣室・詳細を見る</span>
+          </button>
+        </div>
+      )}
+
+      {styleError && basemapMode === 'offline' && (
+        <div className="fixed left-1/2 -translate-x-1/2 top-28 z-20 px-3 py-1.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[11px] text-amber-200">
+          オフラインのため館内マップのみで表示中
+        </div>
+      )}
+    </div>
+  );
+}
