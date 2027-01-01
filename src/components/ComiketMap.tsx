@@ -381,13 +381,19 @@ export function ComiketMap() {
     const emptyFC = { type: 'FeatureCollection' as const, features: [] };
 
     if (!map.getSource('hall-bounds')) {
-      map.addSource('hall-bounds', { type: 'geojson', data: emptyFC });
+      map.addSource('hall-bounds', { type: 'geojson', data: emptyFC, buffer: 32, tolerance: 0.5 });
     }
     if (!map.getSource('spaces')) {
-      map.addSource('spaces', { type: 'geojson', data: emptyFC });
+      map.addSource('spaces', {
+        type: 'geojson',
+        data: emptyFC,
+        buffer: 32,
+        tolerance: 0.5,
+        maxzoom: 19,
+      });
     }
     if (!map.getSource('block-labels')) {
-      map.addSource('block-labels', { type: 'geojson', data: emptyFC });
+      map.addSource('block-labels', { type: 'geojson', data: emptyFC, buffer: 32, tolerance: 0.5 });
     }
     if (!map.getSource('route-line')) {
       map.addSource('route-line', { type: 'geojson', data: emptyFC });
@@ -960,7 +966,33 @@ export function ComiketMap() {
 
     mapRef.current = map;
 
+    let styleLoaded = false;
+    let styleTimeoutId: number | null = null;
+
+    const triggerOfflineFallback = () => {
+      if (styleLoaded || basemapMode !== 'osm') return;
+      if (styleTimeoutId !== null) {
+        window.clearTimeout(styleTimeoutId);
+        styleTimeoutId = null;
+      }
+      setStyleError(true);
+      setBasemapMode('offline');
+    };
+
+    if (basemapMode === 'osm') {
+      // Auto-fallback within 2.8s on congested venue networks ("fake online" state)
+      styleTimeoutId = window.setTimeout(triggerOfflineFallback, 2800);
+    }
+
     const onStyleLoad = () => {
+      styleLoaded = true;
+      if (styleTimeoutId !== null) {
+        window.clearTimeout(styleTimeoutId);
+        styleTimeoutId = null;
+      }
+      if (basemapMode === 'osm') {
+        setStyleError(false);
+      }
       preloadOfflineSprites(map, theme);
       attachOverlayLayers(map);
       setMapReady(true);
@@ -973,10 +1005,9 @@ export function ComiketMap() {
     });
 
     map.on('error', () => {
-      // If remote basemap fails (offline at venue), gracefully fall back to offline dark mode
-      if (basemapMode === 'osm' && !navigator.onLine) {
-        setStyleError(true);
-        setBasemapMode('offline');
+      // If remote basemap fails before style load (offline or congested venue), fall back cleanly
+      if (basemapMode === 'osm' && (!navigator.onLine || !styleLoaded)) {
+        triggerOfflineFallback();
       }
     });
 
@@ -1096,6 +1127,10 @@ export function ComiketMap() {
     });
 
     return () => {
+      if (styleTimeoutId !== null) {
+        window.clearTimeout(styleTimeoutId);
+        styleTimeoutId = null;
+      }
       setMapReady(false);
       map.remove();
       mapRef.current = null;
@@ -1442,7 +1477,11 @@ export function ComiketMap() {
 
         <button
           type="button"
-          onClick={() => setBasemapMode(basemapMode === 'osm' ? 'offline' : 'osm')}
+          onClick={() => {
+            const nextMode = basemapMode === 'osm' ? 'offline' : 'osm';
+            if (nextMode === 'osm') setStyleError(false);
+            setBasemapMode(nextMode);
+          }}
           className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
             basemapMode === 'offline'
               ? 'bg-amber-600/90 border-amber-400 text-white'
@@ -1672,7 +1711,7 @@ export function ComiketMap() {
           className="fixed left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[11px] text-amber-200"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
         >
-          オフラインのため館内マップのみで表示中
+          回線が遅い・オフラインのため館内マップのみで表示中
         </div>
       )}
 

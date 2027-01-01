@@ -206,7 +206,7 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>コミケ巡回マップ — 動作確認＆端末幅チェック <span class="badge">v1.9</span></h1>
+          <h1>コミケ巡回マップ — 動作確認＆端末幅チェック <span class="badge">v1.10</span></h1>
           <div class="sub">
             方針：自動案内ナビなし・壁際で数秒見てすぐしまえる軽さ＆オフライン重視（確認結果はこの端末にのみ保存）
           </div>
@@ -289,13 +289,13 @@
                 </tr>
                 <tr>
                   <td><strong>3</strong></td>
-                  <td>低速回線時のオフライン自動切替タイムアウト</td>
-                  <td>混雑会場の「アンテナは立つがタイルが来ない」待ち時間を2.5〜3秒で回避</td>
+                  <td>低速回線時のオフライン自動切替タイムアウト <span class="badge">v1.10実装済</span></td>
+                  <td>混雑会場の「見かけオンライン」対策として2.8秒無応答でオフライン白地図へ自動切替</td>
                 </tr>
                 <tr>
                   <td><strong>4</strong></td>
-                  <td>全8ホールGeoJSONの段階生成・キャッシュ</td>
-                  <td>約4,800席ポリゴンの初回一括生成を分割し、初期描画のメインスレッド負荷を軽減</td>
+                  <td>全8ホールGeoJSONキャッシュ＆Worker最適化 <span class="badge">v1.10実装済</span></td>
+                  <td>約4,800席GeoJSONのモジュールキャッシュ化＋<code>buffer:32 / tolerance:0.5 / maxzoom:19</code>でタイル負荷削減</td>
                 </tr>
               </tbody>
             </table>

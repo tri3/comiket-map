@@ -93,7 +93,15 @@ export interface West1GeoData {
   east7CenterLngLat: [number, number];
 }
 
+let cachedGeoKey = '';
+let cachedGeoData: West1GeoData | null = null;
+
 export function generateWest1GeoData(cal: HallCalibration): West1GeoData {
+  const key = `${cal.originLng}|${cal.originLat}|${cal.bearingDeg}|${cal.scale}`;
+  if (cachedGeoData && cachedGeoKey === key) {
+    return cachedGeoData;
+  }
+
   // Exact symmetric inverted-L footprints of West Hall 1 (left) and West Hall 2 (right)
   const hallFeatures: Feature<Polygon>[] = [
     {
@@ -500,7 +508,7 @@ export function generateWest1GeoData(cal: HallCalibration): West1GeoData {
     spaceByFeatureId.set(meta.featureId, meta);
   }
 
-  return {
+  const result: West1GeoData = {
     hallBounds: { type: 'FeatureCollection', features: hallFeatures },
     blockLabels: { type: 'FeatureCollection', features: blockLabelFeatures },
     spaces: { type: 'FeatureCollection', features: spaceFeatures },
@@ -518,4 +526,7 @@ export function generateWest1GeoData(cal: HallCalibration): West1GeoData {
     east13CenterLngLat: east.east13CenterLngLat,
     east7CenterLngLat: east7.east7CenterLngLat,
   };
+  cachedGeoKey = key;
+  cachedGeoData = result;
+  return result;
 }
