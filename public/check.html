@@ -206,7 +206,7 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>コミケ巡回マップ — 動作確認＆端末幅チェック <span class="badge">v1.8</span></h1>
+          <h1>コミケ巡回マップ — 動作確認＆端末幅チェック <span class="badge">v1.9</span></h1>
           <div class="sub">
             方針：自動案内ナビなし・壁際で数秒見てすぐしまえる軽さ＆オフライン重視（確認結果はこの端末にのみ保存）
           </div>
@@ -279,13 +279,13 @@
               <tbody>
                 <tr>
                   <td><strong>1</strong></td>
-                  <td>Canvas2Dスプライトの遅延生成化</td>
-                  <td>起動時・テーマ切替時に同期生成している約775枚を約170枚へ削減（約78%減）</td>
+                  <td>Canvas2Dスプライトの遅延生成化 <span class="badge">v1.9実装済</span></td>
+                  <td>起動時・テーマ切替時の同期生成を約775枚→122枚へ削減（約84%減・残りはオフライン遅延生成）</td>
                 </tr>
                 <tr>
                   <td><strong>2</strong></td>
-                  <td>MapLibreチャンク分離＋画面遅延読込</td>
-                  <td>単一JS <code>1,418 KiB</code> 中 <code>1,036 KiB</code>（約73%）がMapLibre。分離で更新時再取得を最小化</td>
+                  <td>MapLibreチャンク分離＋画面遅延読込 <span class="badge">v1.9実装済</span></td>
+                  <td>MapLibre（約1MB）とReact系を独立チャンク化し、ドロワー・ボトムシートを遅延読込化</td>
                 </tr>
                 <tr>
                   <td><strong>3</strong></td>

@@ -1,18 +1,31 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { ComiketMap } from './components/ComiketMap';
 import { TopBar } from './components/TopBar';
 import { BottomSheet } from './components/BottomSheet';
-import { QueueBottomSheet } from './components/QueueBottomSheet';
-import { CosplayBottomSheet } from './components/CosplayBottomSheet';
-import { ListDrawer } from './components/ListDrawer';
-import { CalibrationPanel } from './components/CalibrationPanel';
 import { FirstVisitGuide } from './components/FirstVisitGuide';
 import { useMapStore } from './store/useMapStore';
+
+const QueueBottomSheet = lazy(() =>
+  import('./components/QueueBottomSheet').then((m) => ({ default: m.QueueBottomSheet }))
+);
+const CosplayBottomSheet = lazy(() =>
+  import('./components/CosplayBottomSheet').then((m) => ({ default: m.CosplayBottomSheet }))
+);
+const ListDrawer = lazy(() =>
+  import('./components/ListDrawer').then((m) => ({ default: m.ListDrawer }))
+);
+const CalibrationPanel = lazy(() =>
+  import('./components/CalibrationPanel').then((m) => ({ default: m.CalibrationPanel }))
+);
 
 export function App() {
   const hydrate = useMapStore((s) => s.hydrate);
   const setBasemapMode = useMapStore((s) => s.setBasemapMode);
   const theme = useMapStore((s) => s.theme);
+  const selectedQueueCategory = useMapStore((s) => s.selectedQueueCategory);
+  const selectedCosplayId = useMapStore((s) => s.selectedCosplayId);
+  const showListDrawer = useMapStore((s) => s.showListDrawer);
+  const showCalibration = useMapStore((s) => s.showCalibration);
 
   useEffect(() => {
     void hydrate();
@@ -32,10 +45,12 @@ export function App() {
       <TopBar />
       <FirstVisitGuide />
       <BottomSheet />
-      <QueueBottomSheet />
-      <CosplayBottomSheet />
-      <CalibrationPanel />
-      <ListDrawer />
+      <Suspense fallback={null}>
+        {selectedQueueCategory && <QueueBottomSheet />}
+        {selectedCosplayId && <CosplayBottomSheet />}
+        {showCalibration && <CalibrationPanel />}
+        {showListDrawer && <ListDrawer />}
+      </Suspense>
     </main>
   );
 }

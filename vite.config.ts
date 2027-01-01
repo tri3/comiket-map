@@ -53,6 +53,24 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/maplibre-gl')) {
+            return 'vendor-maplibre';
+          }
+          if (
+            id.includes('node_modules/react') ||
+            id.includes('node_modules/zustand') ||
+            id.includes('node_modules/lucide-react')
+          ) {
+            return 'vendor-react';
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5174,
   },

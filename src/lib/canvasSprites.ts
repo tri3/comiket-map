@@ -1,6 +1,4 @@
 import type maplibregl from 'maplibre-gl';
-import { C109_QUEUE_DATASET } from '../data/queues/c109';
-import { C109_COSPLAY_DATASET } from '../data/cosplay/c109';
 
 const FONT_FAMILY =
   '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif';
@@ -319,20 +317,16 @@ function addSpriteById(map: maplibregl.Map, id: string): void {
 }
 
 /**
- * Synchronously preloads all West 1 block letters, space numbers (01..73),
- * favorite pin hiragana badges, and route stop numbers so iOS Safari renders
- * them immediately on frame 1 even in complete airplane mode.
+ * Synchronously preloads ONLY frame-1 block & corridor labels (~122 bitmaps).
+ * Favorite pins (452), space numbers (95), route stop badges (50), queue pills (~50),
+ * and cosplay pills (6) are generated lazily on-demand via `styleimagemissing`
+ * (still 100% offline Canvas2D), cutting startup/theme-switch sprite work by ~84%.
  */
 export function preloadOfflineSprites(map: maplibregl.Map, theme: 'dark' | 'light'): void {
   const bPrefix = `lbl-block-${theme}:`;
-  const sPrefix = `lbl-space-${theme}:`;
 
   for (const b of ALL_BLOCKS) {
     addSpriteById(map, `${bPrefix}${b}`);
-    addSpriteById(map, `lbl-pin:${b}`);
-    addSpriteById(map, `lbl-pin:★${b}`);
-    addSpriteById(map, `lbl-pin:✓${b}`);
-    addSpriteById(map, `lbl-pin:起${b}`);
   }
   addSpriteById(map, `${bPrefix}め（壁）`);
   addSpriteById(map, `${bPrefix}あ（壁）`);
@@ -343,27 +337,6 @@ export function preloadOfflineSprites(map: maplibregl.Map, theme: 'dark' | 'ligh
   addSpriteById(map, `${bPrefix}連絡ブリッジ`);
   addSpriteById(map, `${bPrefix}西・南コンコース`);
   addSpriteById(map, `${bPrefix}東3・7連絡通路`);
-
-  for (let n = 1; n <= 95; n++) {
-    addSpriteById(map, `${sPrefix}${String(n).padStart(2, '0')}`);
-  }
-  for (let i = 1; i <= 50; i++) {
-    addSpriteById(map, `lbl-stop:${i}`);
-  }
-
-  // Preload offline queue arrows and landmark pills for airplane-mode readability
-  for (const cat of C109_QUEUE_DATASET.categories) {
-    addSpriteById(map, `queue-arrow:${cat.color}`);
-    addSpriteById(map, `queue-wm-arrow:${cat.color}`);
-    for (const lm of cat.landmarks) {
-      addSpriteById(map, `lbl-queue-${theme}:${lm.color ?? cat.color}|${lm.kind}|${lm.name}`);
-    }
-  }
-
-  // Preload offline cosplay area & changing room pills
-  for (const item of C109_COSPLAY_DATASET.items) {
-    addSpriteById(map, `lbl-cosplay-${theme}:${item.color}|${item.kind}|${item.shortLabel}`);
-  }
 }
 
 export function registerOfflineCanvasSprites(map: maplibregl.Map): void {
