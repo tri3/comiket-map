@@ -119,6 +119,12 @@ function loadSavedOrientation(): OrientationMode {
 
 function loadSavedTheme(): ThemeMode {
   try {
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('design') === 'academic'
+    ) {
+      return 'light';
+    }
     const raw = localStorage.getItem(STORAGE_KEY_THEME);
     if (raw === 'dark' || raw === 'light') return raw;
   } catch {

@@ -26,3 +26,131 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ============================================================================
+   Nagoya University "Academic Information Design Foundation" test skin
+   Activated ONLY when URL has ?design=academic (zero impact on default UI)
+   - 3-color rule: Base (#ffffff / #f6f7f9 70%), Main (#1b365d 25%), Accent (#d95f02 5%)
+   - CUD-safe contrast, crisp 4px corners, hairline borders, flat cards, UD Gothic
+   ============================================================================ */
+[data-design="academic"] {
+  font-family: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+  --acad-base: #ffffff;
+  --acad-subtle: #f6f7f9;
+  --acad-main: #1b365d;
+  --acad-accent: #d95f02;
+  --acad-ink: #1f2937;
+  --acad-rule: #cbd5e1;
+}
+
+/* Unify rounded corners & remove heavy drop shadows / blur noise */
+[data-design="academic"] .rounded-2xl,
+[data-design="academic"] .rounded-xl {
+  border-radius: 6px !important;
+  box-shadow: 0 1px 3px rgba(27, 54, 93, 0.14) !important;
+  backdrop-filter: none !important;
+}
+
+[data-design="academic"] .rounded-lg {
+  border-radius: 4px !important;
+}
+
+/* Search bar & top buttons: crisp white + deep navy border */
+[data-design="academic"] input[type="text"] {
+  background-color: var(--acad-base) !important;
+  border: 1.5px solid var(--acad-main) !important;
+  color: var(--acad-ink) !important;
+}
+
+[data-design="academic"] input[type="text"]::placeholder {
+  color: #64748b !important;
+}
+
+/* Unify dark floating controls (right-side hall grid & buttons) into flat white/navy academic panels */
+[data-design="academic"] .bg-slate-900\/90,
+[data-design="academic"] .bg-slate-900\/92,
+[data-design="academic"] .bg-slate-900\/94,
+[data-design="academic"] .bg-slate-900\/95,
+[data-design="academic"] .bg-slate-900 {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  border-color: var(--acad-main) !important;
+  color: var(--acad-main) !important;
+}
+
+[data-design="academic"] .bg-slate-800\/90,
+[data-design="academic"] .bg-slate-800\/80,
+[data-design="academic"] .bg-slate-800\/60,
+[data-design="academic"] .bg-slate-800 {
+  background-color: var(--acad-subtle) !important;
+  border-color: var(--acad-rule) !important;
+  color: var(--acad-ink) !important;
+}
+
+/* Hall buttons text color normalization (remove competing cyan/emerald hues -> clean navy) */
+[data-design="academic"] .text-sky-200,
+[data-design="academic"] .text-emerald-200,
+[data-design="academic"] .text-emerald-300,
+[data-design="academic"] .text-slate-100,
+[data-design="academic"] .text-slate-200,
+[data-design="academic"] .text-slate-300 {
+  color: var(--acad-main) !important;
+}
+
+/* Active primary states (Route, Orientation, Selected Day Tab) -> Main Navy #1b365d */
+[data-design="academic"] .bg-sky-600\/90,
+[data-design="academic"] .bg-sky-600,
+[data-design="academic"] .bg-sky-500,
+[data-design="academic"] .bg-indigo-600\/90,
+[data-design="academic"] .bg-teal-600\/90 {
+  background-color: var(--acad-main) !important;
+  border-color: var(--acad-main) !important;
+  color: #ffffff !important;
+}
+
+[data-design="academic"] .bg-sky-600\/90 *,
+[data-design="academic"] .bg-sky-600 *,
+[data-design="academic"] .bg-sky-500 *,
+[data-design="academic"] .bg-indigo-600\/90 *,
+[data-design="academic"] .bg-teal-600\/90 * {
+  color: #ffffff !important;
+}
+
+/* Single Accent Color (Queue / Cosplay / Offline active emphasis) -> CUD Vermilion-Orange #d95f02 */
+[data-design="academic"] .bg-orange-600\/90,
+[data-design="academic"] .bg-pink-600\/90,
+[data-design="academic"] .bg-pink-600,
+[data-design="academic"] .bg-amber-600\/90 {
+  background-color: var(--acad-accent) !important;
+  border-color: var(--acad-accent) !important;
+  color: #ffffff !important;
+}
+
+[data-design="academic"] .bg-orange-600\/90 *,
+[data-design="academic"] .bg-pink-600\/90 *,
+[data-design="academic"] .bg-pink-600 *,
+[data-design="academic"] .bg-amber-600\/90 * {
+  color: #ffffff !important;
+}
+
+/* Floating cards (FirstVisitGuide, Route, Queue, Cosplay): crisp top rule */
+[data-design="academic"] .border-sky-400,
+[data-design="academic"] .border-sky-400\/90,
+[data-design="academic"] .border-orange-400,
+[data-design="academic"] .border-pink-400 {
+  border-color: var(--acad-rule) !important;
+  border-top: 4px solid var(--acad-main) !important;
+}
+
+[data-design="academic"] .border-orange-400,
+[data-design="academic"] .border-pink-400 {
+  border-top-color: var(--acad-accent) !important;
+}
+
+/* Subtle 4-direction watermarks: academic light tag */
+[data-design="academic"] .bg-slate-950\/55,
+[data-design="academic"] .bg-slate-950\/50 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid var(--acad-main) !important;
+  color: var(--acad-main) !important;
+  border-radius: 3px !important;
+}

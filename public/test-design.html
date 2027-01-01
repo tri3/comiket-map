@@ -434,11 +434,60 @@
         overflow-x: auto;
       }
 
+      .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      @media (min-width: 900px) {
+        .compare-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      .compare-col {
+        background: var(--base-bg);
+        border: 1px solid var(--rule);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .compare-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 8px;
+      }
+
+      .compare-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--main);
+      }
+
+      .compare-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 3px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+
       iframe {
         border: 2px solid var(--main);
         border-radius: 18px;
         background: #ffffff;
         transition: width 0.2s ease, height 0.2s ease;
+        max-width: 100%;
       }
 
       footer {
@@ -472,16 +521,50 @@
             </p>
           </div>
           <div class="header-actions">
-            <a class="btn btn-primary" href="/" target="_blank" rel="noopener">アプリ本体を開く</a>
+            <a class="btn btn-accent" href="/?design=academic" target="_blank" rel="noopener">学術デザイン版を全画面で開く</a>
+            <a class="btn btn-primary" href="/" target="_blank" rel="noopener">現行版を開く</a>
             <a class="btn" href="/check.html">従来の確認ページ</a>
           </div>
         </div>
       </header>
 
-      <!-- 1. Design & Product Principles -->
+      <!-- 0. Side-by-side live comparison of the ACTUAL map app -->
       <section>
         <div class="sec-head">
-          <h2><span class="sec-num">01</span>確認のねらい（3つの基準）</h2>
+          <h2><span class="sec-num">01</span>マップ本体デザイン比較（現行版 vs 学術情報デザイン版）</h2>
+          <span class="summary-pill">本番 / には一切影響なし（?design=academic のみ適用）</span>
+        </div>
+        <p class="lead" style="margin:0 0 14px;">
+          右側の「学術情報デザイン版」は、アプリ本体のUIそのもの（検索バー・日程タブ・右側ホールボタン・待機列／コスプレカード・初回案内）を
+          <strong>白×濃紺（#1b365d）×朱橙（#d95f02）の3色・CUD配慮・UDゴシック・装飾なし</strong>へ切り替えたテスト版です。
+        </p>
+        <div class="vp-bar" id="vp-bar">
+          <button type="button" class="vp-btn active" data-w="390" data-h="740">iPhone通常 (390px)</button>
+          <button type="button" class="vp-btn" data-w="430" data-h="800">iPhone Pro Max (430px)</button>
+          <button type="button" class="vp-btn" data-w="412" data-h="800">Android標準/大型 (412px)</button>
+        </div>
+        <div class="compare-grid">
+          <div class="compare-col">
+            <div class="compare-head">
+              <span class="compare-title">A. 現行デザイン（/）</span>
+              <a class="btn" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/" target="_blank" rel="noopener">別タブで開く</a>
+            </div>
+            <iframe id="frame-current" src="/" width="390" height="740" title="現行デザイン プレビュー"></iframe>
+          </div>
+          <div class="compare-col">
+            <div class="compare-head">
+              <span class="compare-title">B. 学術情報デザイン版（/?design=academic） <span class="compare-badge">テスト</span></span>
+              <a class="btn btn-accent" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/?design=academic" target="_blank" rel="noopener">別タブで開く</a>
+            </div>
+            <iframe id="frame-academic" src="/?design=academic" width="390" height="740" title="学術情報デザイン版 プレビュー"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Design & Product Principles -->
+      <section>
+        <div class="sec-head">
+          <h2><span class="sec-num">02</span>確認のねらい（3つの基準）</h2>
         </div>
         <div class="principles-grid">
           <div class="principle">
@@ -508,10 +591,10 @@
         </div>
       </section>
 
-      <!-- 2. Measured Performance (Zero-baseline flat bars) -->
+      <!-- 3. Measured Performance (Zero-baseline flat bars) -->
       <section>
         <div class="sec-head">
-          <h2><span class="sec-num">02</span>軽量化の実測結果（v1.8 → v1.10）</h2>
+          <h2><span class="sec-num">03</span>軽量化の実測結果（v1.8 → v1.10）</h2>
           <span class="summary-pill">優先度1〜4 すべて実装済</span>
         </div>
         <div class="chart-grid">
@@ -549,10 +632,10 @@
         </div>
       </section>
 
-      <!-- 3. Verification Checklist -->
+      <!-- 4. Verification Checklist -->
       <section>
         <div class="sec-head">
-          <h2><span class="sec-num">03</span>実機・ブラウザ確認チェック（全6項目）</h2>
+          <h2><span class="sec-num">04</span>実機・ブラウザ確認チェック（全6項目）</h2>
           <span id="summary-pill" class="summary-pill">確認OK 0 / 全6</span>
         </div>
 
@@ -573,22 +656,6 @@
           <button type="button" class="btn btn-primary" id="btn-copy">結果をMarkdownでコピー</button>
           <button type="button" class="btn" id="btn-reset">記録をリセット</button>
           <span id="toast" class="toast" role="status" aria-live="polite"></span>
-        </div>
-      </section>
-
-      <!-- 4. Viewport Width Preview -->
-      <section>
-        <div class="sec-head">
-          <h2><span class="sec-num">04</span>端末幅プレビュー（PCでの見え方確認）</h2>
-        </div>
-        <div class="vp-bar" id="vp-bar">
-          <button type="button" class="vp-btn active" data-w="390" data-h="760">iPhone通常 (390px)</button>
-          <button type="button" class="vp-btn" data-w="430" data-h="820">iPhone Pro Max (430px)</button>
-          <button type="button" class="vp-btn" data-w="412" data-h="820">Android標準/大型 (412px)</button>
-          <button type="button" class="vp-btn" data-w="440" data-h="840">Android超大型 (440px)</button>
-        </div>
-        <div class="frame-stage">
-          <iframe id="preview-frame" src="/" width="390" height="760" title="コミケ巡回マップ 端末幅プレビュー"></iframe>
         </div>
       </section>
 
@@ -748,14 +815,17 @@
       });
 
       const vpBar = document.getElementById('vp-bar');
-      const frame = document.getElementById('preview-frame');
+      const frameCurrent = document.getElementById('frame-current');
+      const frameAcademic = document.getElementById('frame-academic');
       vpBar.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-w]');
         if (!btn) return;
         vpBar.querySelectorAll('.vp-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        frame.width = btn.dataset.w;
-        frame.height = btn.dataset.h;
+        frameCurrent.width = btn.dataset.w;
+        frameCurrent.height = btn.dataset.h;
+        frameAcademic.width = btn.dataset.w;
+        frameAcademic.height = btn.dataset.h;
       });
 
       render();
