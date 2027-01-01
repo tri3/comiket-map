@@ -1550,6 +1550,9 @@ export function ComiketMap() {
           <div className={`mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
             約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
           </div>
+          <div className={`mt-0.5 text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
+            ※棟間の一方通行・規制は時間で変動（現地誘導優先）
+          </div>
         </div>
       )}
 

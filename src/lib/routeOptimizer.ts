@@ -135,6 +135,35 @@ function buildUnifiedAisleGraph(): AisleGraph {
   const w1SidewalkMe3031 = getOrAdd(-14, 94.6);
   const w1InnerSidewalk = getOrAdd(-14, 52);
 
+  // --- Route ③ (東 → 西・南: 2F connecting bridge -> Atrium) & Route ⑩ (南 → 東: 2F outer walkway -> bridge -> Galleria) ---
+  const bridgeEast = getOrAdd(-118, -56);
+  const bridgeMid = getOrAdd(-48, -86);
+  const atriumBridgeWest = getOrAdd(36, -60);
+  const atriumCenter = getOrAdd(84, 5.4);
+  const w1AtriumEntry = getOrAdd(38.2, 5.4);
+  const w2AtriumEntry = getOrAdd(137.8, 5.4);
+
+  // Route ⑩: South 2 outer 2F walkway -> North of West 2/Atrium -> Bridge -> Galleria
+  const s2Outer2F = getOrAdd(206, 165);
+  const w2Outer2F = getOrAdd(206, -24);
+  const atriumOuter2F = getOrAdd(92, -64);
+
+  // Route ⑤: West 2 right-side outer bypass (signposted West -> South)
+  const w2ExitRightTop = getOrAdd(170.2, 20.2);
+  const concourseW2Top = getOrAdd(193.5, 20.2);
+
+  // Route ②: East 1-3 -> East 7/8 outdoor sea-side bypass (東3-D / sea exits -> 東8-A -> 東8 -> 東7)
+  const [e3SeaExitX, e3SeaExitY] = eastToUnified(10, 102);
+  const [e2SeaExitX, e2SeaExitY] = eastToUnified(138, 102);
+  const [e1SeaExitX, e1SeaExitY] = eastToUnified(220, 102);
+  const e3SeaExit = getOrAdd(e3SeaExitX, e3SeaExitY);
+  const e2SeaExit = getOrAdd(e2SeaExitX, e2SeaExitY);
+  const e1SeaExit = getOrAdd(e1SeaExitX, e1SeaExitY);
+  const [e3DExitX, e3DExitY] = eastToUnified(-14, 54);
+  const e3DExit = getOrAdd(e3DExitX, e3DExitY);
+  const east8AEntry = getOrAdd(-438, -2);
+  const east8Thru = getOrAdd(-458, -38);
+
   const adj: { to: number; w: number; realDist: number }[][] = Array.from(
     { length: nodes.length },
     () => []
@@ -147,6 +176,13 @@ function buildUnifiedAisleGraph(): AisleGraph {
     const w = realDist + penalty;
     adj[a].push({ to: b, w, realDist });
     adj[b].push({ to: a, w, realDist });
+  };
+
+  const addDirectedEdge = (from: number, to: number, penalty = 0) => {
+    const na = nodes[from];
+    const nb = nodes[to];
+    const realDist = Math.hypot(na.x - nb.x, na.y - nb.y);
+    adj[from].push({ to, w: realDist + penalty, realDist });
   };
 
   // West 1 edges
@@ -214,17 +250,19 @@ function buildUnifiedAisleGraph(): AisleGraph {
     }
   }
 
-  // West 2 (あ30/あ31 exit) <-> South 1-2 connecting concourse edges
-  addEdge(w2ExitA3031, concourseW2Side, INTER_BUILDING_PENALTY_M);
+  // Route ⑤: West -> South signposted outer bypass on West 2 right side (bidirectional for South -> West 2 too)
+  addEdge(w2ExitRightTop, concourseW2Top, INTER_BUILDING_PENALTY_M * 0.7);
+  addEdge(concourseW2Top, concourseW2Side);
+  addEdge(w2ExitA3031, concourseW2Side, INTER_BUILDING_PENALTY_M * 0.7);
   addEdge(concourseW2Side, concourseBridgeTop);
   addEdge(concourseBridgeTop, concourseS1);
   addEdge(concourseS1, concourseS2);
   addEdge(concourseS1, southGrid[4][0]);
   addEdge(concourseS2, southGrid[15][0]);
 
-  // West 1 & West 2 center exit (between め57 and あ57) -> back alley
-  addEdge(getOrAdd(80.0, 133.8), w12CenterExit);
-  addEdge(getOrAdd(96.0, 133.8), w12CenterExit);
+  // West 1 & West 2 center exit (between め57 and あ57) -> back alley (slight regulation penalty vs ⑤ outer bypass)
+  addEdge(getOrAdd(80.0, 133.8), w12CenterExit, 35);
+  addEdge(getOrAdd(96.0, 133.8), w12CenterExit, 35);
   addEdge(w12CenterExit, alleyCenter);
 
   // East 1, 2, 3 internal orthogonal aisle grid
@@ -241,22 +279,41 @@ function buildUnifiedAisleGraph(): AisleGraph {
     }
   }
 
-  // East Galleria & real Comiket West<->East crosswalk route (enters East 1 via 東1/E1 between ア32 & ア33!)
+  // East Galleria spine (bidirectional inside Galleria for ① and ⑦)
   addEdge(galE3, galE2);
   addEdge(galE2, galE1);
   addEdge(galE3, eastGrid[6][0]);
   addEdge(galE2, eastGrid[18][0]);
   addEdge(galE1, eastGrid[30][0]);
-  addEdge(eastGrid[30][4], east1E1SouthDoor);
-  addEdge(east1E1SouthDoor, eastTerminalTurn);
-  addEdge(eastTerminalTurn, eastRoadReturn);
-  addEdge(eastRoadReturn, eastRoadCrosswalk);
-  addEdge(eastRoadCrosswalk, westGateCrosswalk, INTER_BUILDING_PENALTY_M);
-  addEdge(westGateCrosswalk, westRoadTop);
-  addEdge(westRoadTop, prayerRoom);
-  addEdge(prayerRoom, w1Exit, INTER_BUILDING_PENALTY_M);
 
-  // Narrow alley: free bidirectional access between South 1, め57/あ57 center exit, め30/め31 side exit, and West 1 inner sidewalk
+  // Route ④ (DIRECTED: West -> East ONLY — West 1 outdoor -> crosswalk -> East 1 sea-side ア wall)
+  addDirectedEdge(w1Exit, prayerRoom, INTER_BUILDING_PENALTY_M);
+  addDirectedEdge(prayerRoom, westRoadTop);
+  addDirectedEdge(westRoadTop, westGateCrosswalk);
+  addDirectedEdge(westGateCrosswalk, eastRoadCrosswalk, INTER_BUILDING_PENALTY_M);
+  addDirectedEdge(eastRoadCrosswalk, eastRoadReturn);
+  addDirectedEdge(eastRoadReturn, eastTerminalTurn);
+  addDirectedEdge(eastTerminalTurn, east1E1SouthDoor);
+  addDirectedEdge(east1E1SouthDoor, eastGrid[30][4]);
+
+  // Route ③ (DIRECTED: East -> West/South ONLY — Galleria -> 2F connecting bridge -> Atrium -> West 1/2)
+  addDirectedEdge(galE1, bridgeEast, INTER_BUILDING_PENALTY_M);
+  addDirectedEdge(bridgeEast, bridgeMid);
+  addDirectedEdge(bridgeMid, atriumBridgeWest);
+  addDirectedEdge(atriumBridgeWest, atriumCenter);
+  addDirectedEdge(atriumCenter, w1AtriumEntry);
+  addDirectedEdge(atriumCenter, w2AtriumEntry);
+
+  // Route ⑩ (DIRECTED: South -> East ONLY — South 2 side -> 2F outer walkway -> bridge -> Galleria)
+  addDirectedEdge(concourseS2, s2Outer2F, INTER_BUILDING_PENALTY_M);
+  addDirectedEdge(concourseS1, s2Outer2F, INTER_BUILDING_PENALTY_M + 15);
+  addDirectedEdge(s2Outer2F, w2Outer2F);
+  addDirectedEdge(w2Outer2F, atriumOuter2F);
+  addDirectedEdge(atriumOuter2F, bridgeMid);
+  addDirectedEdge(bridgeMid, bridgeEast);
+  addDirectedEdge(bridgeEast, galE1);
+
+  // Narrow alley: bidirectional access between South 1, め57/あ57 center exit, め30/め31 side exit, and West 1 inner sidewalk
   addEdge(southGrid[0][3], s1NorthExit);
   addEdge(s1NorthExit, alleySouthTurn, INTER_BUILDING_PENALTY_M);
   addEdge(alleySouthTurn, alleyCenter);
@@ -264,7 +321,7 @@ function buildUnifiedAisleGraph(): AisleGraph {
   addEdge(alleyW1Corner, w1SidewalkMe3031);
   addEdge(w1ExitMe3031, w1SidewalkMe3031);
   addEdge(w1SidewalkMe3031, w1InnerSidewalk);
-  addEdge(w1InnerSidewalk, prayerRoom);
+  addDirectedEdge(w1InnerSidewalk, prayerRoom);
 
   // East 7 internal orthogonal aisle grid
   for (let vi = 0; vi < E7_V_AISLES_X.length; vi++) {
@@ -277,8 +334,24 @@ function buildUnifiedAisleGraph(): AisleGraph {
       addEdge(east7Grid[vi][hi], east7Grid[vi + 1][hi]);
     }
   }
-  // Connect East 3 Galleria -> East 7 west entrance
-  addEdge(galE3, east7Grid[0][1], INTER_HALL_PENALTY_M);
+
+  // Route ① (DIRECTED: East 7 -> East 1-3 via 東7-C -> Galleria)
+  addDirectedEdge(east7Grid[0][1], galE3, INTER_HALL_PENALTY_M);
+
+  // Route ⑦ (DIRECTED: East 1-3 -> East 7 via Galleria)
+  addDirectedEdge(galE3, east7Grid[0][1], INTER_HALL_PENALTY_M);
+
+  // Route ② (DIRECTED: East 1-3 -> East 7 via sea-side exits / 東3-D -> 東8-A -> 東8 -> 東7)
+  addDirectedEdge(eastGrid[30][4], e1SeaExit, INTER_HALL_PENALTY_M * 0.5);
+  addDirectedEdge(eastGrid[18][4], e2SeaExit, INTER_HALL_PENALTY_M * 0.5);
+  addDirectedEdge(eastGrid[6][4], e3SeaExit, INTER_HALL_PENALTY_M * 0.5);
+  addDirectedEdge(e1SeaExit, e2SeaExit);
+  addDirectedEdge(e2SeaExit, e3SeaExit);
+  addDirectedEdge(e3SeaExit, e3DExit);
+  addDirectedEdge(eastGrid[0][2], e3DExit, INTER_HALL_PENALTY_M * 0.5);
+  addDirectedEdge(e3DExit, east8AEntry, INTER_HALL_PENALTY_M);
+  addDirectedEdge(east8AEntry, east8Thru);
+  addDirectedEdge(east8Thru, east7Grid[0][0]);
 
   return { nodes, adj };
 }
