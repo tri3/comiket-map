@@ -34,6 +34,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,json,woff2}'],
         globIgnores: ['**/check.html', '**/test-design.html'],
+        navigateFallbackDenylist: [/^\/check\.html/, /^\/test-design\.html/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/tiles\.openfreemap\.org\/.*/i,
