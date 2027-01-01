@@ -6,6 +6,7 @@ import { QueueBottomSheet } from './components/QueueBottomSheet';
 import { CosplayBottomSheet } from './components/CosplayBottomSheet';
 import { ListDrawer } from './components/ListDrawer';
 import { CalibrationPanel } from './components/CalibrationPanel';
+import { FirstVisitGuide } from './components/FirstVisitGuide';
 import { useMapStore } from './store/useMapStore';
 
 export function App() {
@@ -29,6 +30,7 @@ export function App() {
     >
       <ComiketMap />
       <TopBar />
+      <FirstVisitGuide />
       <BottomSheet />
       <QueueBottomSheet />
       <CosplayBottomSheet />

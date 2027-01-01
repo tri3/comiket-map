@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>コミケ巡回マップ — 動作確認＆端末幅チェックページ</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --border: #334155;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+        --ng: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 20px 16px 48px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+      }
+      h1 { margin: 0; font-size: 1.25rem; }
+      .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background: rgba(56, 189, 248, 0.16);
+        color: var(--accent);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      @media (min-width: 960px) {
+        .grid { grid-template-columns: 1.1fr 0.9fr; align-items: start; }
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .card h2 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .note {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .item {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 10px;
+        background: rgba(15, 23, 42, 0.55);
+      }
+      .item-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .item-title { font-weight: 700; font-size: 0.92rem; }
+      .item-desc { font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; }
+      .status-group { display: flex; gap: 6px; }
+      .status-btn {
+        min-height: 36px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .status-btn.active-untested { border-color: #64748b; color: #e2e8f0; background: #334155; }
+      .status-btn.active-ok { border-color: var(--ok); color: #dcfce7; background: rgba(34,197,94,0.22); }
+      .status-btn.active-warn { border-color: var(--warn); color: #fef3c7; background: rgba(245,158,11,0.22); }
+      .status-btn.active-ng { border-color: var(--ng); color: #fee2e2; background: rgba(239,68,68,0.22); }
+      textarea, input[type="text"] {
+        width: 100%;
+        background: #0f172a;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        padding: 7px 9px;
+        font-size: 0.82rem;
+        font-family: inherit;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .btn {
+        min-height: 40px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+        color: var(--text);
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+      .btn-danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+      .vp-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .vp-btn {
+        min-height: 36px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+        color: var(--text);
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .vp-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+      .frame-wrap {
+        display: flex;
+        justify-content: center;
+        overflow-x: auto;
+        background: #020617;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 8px;
+      }
+      iframe {
+        border: 2px solid #475569;
+        border-radius: 22px;
+        background: #0f172a;
+        transition: width 0.2s ease, height 0.2s ease;
+      }
+      .meta-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .toast {
+        font-size: 0.8rem;
+        color: #86efac;
+        margin-left: 6px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+      }
+      th, td {
+        border-bottom: 1px solid var(--border);
+        padding: 7px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th { color: var(--accent); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>コミケ巡回マップ — 動作確認＆端末幅チェック <span class="badge">v1.8</span></h1>
+          <div class="sub">
+            方針：自動案内ナビなし・壁際で数秒見てすぐしまえる軽さ＆オフライン重視（確認結果はこの端末にのみ保存）
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn btn-primary" href="/" target="_blank" rel="noopener">アプリ本体を開く</a>
+          <a class="btn" href="https://github.com/tri3/comiket-map/issues" target="_blank" rel="noopener">GitHub Issues</a>
+        </div>
+      </header>
+
+      <div class="grid">
+        <!-- Left: Verification Checklist -->
+        <section class="card">
+          <h2>
+            <span>確認項目リスト（全6項目）</span>
+            <span id="summary-count" class="badge">未確認 6 / 6</span>
+          </h2>
+          <p class="note">
+            確認済み・要調整・NG を選んでメモを残せます。「Markdownコピー」で <code>to-muse.md</code> や Issue へそのまま貼れます。
+          </p>
+
+          <div class="meta-row">
+            <div>
+              <label class="note" for="meta-device">確認端末・OS・ブラウザ</label>
+              <input id="meta-device" type="text" placeholder="例: iPhone 16 Pro / Safari (PWA)" />
+            </div>
+            <div>
+              <label class="note" for="meta-env">通信状態・バージョン</label>
+              <input id="meta-env" type="text" placeholder="例: 機内モード / v1.8" />
+            </div>
+          </div>
+
+          <div id="checklist"></div>
+
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="btn-copy">結果をMarkdownコピー</button>
+            <button type="button" class="btn btn-danger" id="btn-reset">記録をリセット</button>
+            <span id="toast" class="toast"></span>
+          </div>
+        </section>
+
+        <!-- Right: Multi-device Width Preview + Optimization Reference -->
+        <div style="display:flex;flex-direction:column;gap:18px;">
+          <section class="card">
+            <h2>スマホ画面幅プレビュー（PC向け）</h2>
+            <p class="note">
+              iPhone通常 / iPhone Pro Max / Android大型端末相当の幅で、初回案内・ボタン・カードの収まりを確認できます。
+            </p>
+            <div class="vp-bar" id="vp-bar">
+              <button type="button" class="vp-btn active" data-w="390" data-h="760">iPhone通常 (390px)</button>
+              <button type="button" class="vp-btn" data-w="430" data-h="820">iPhone Pro Max (430px)</button>
+              <button type="button" class="vp-btn" data-w="412" data-h="820">Android標準/大型 (412px)</button>
+              <button type="button" class="vp-btn" data-w="440" data-h="840">Android超大型 (440px)</button>
+            </div>
+            <div class="frame-wrap">
+              <iframe id="preview-frame" src="/" width="390" height="760" title="コミケ巡回マップ 端末幅プレビュー"></iframe>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>軽量化候補（効果大順・v1.8実測ベース）</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>優先</th>
+                  <th>候補</th>
+                  <th>実測値・見込み効果</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1</strong></td>
+                  <td>Canvas2Dスプライトの遅延生成化</td>
+                  <td>起動時・テーマ切替時に同期生成している約775枚を約170枚へ削減（約78%減）</td>
+                </tr>
+                <tr>
+                  <td><strong>2</strong></td>
+                  <td>MapLibreチャンク分離＋画面遅延読込</td>
+                  <td>単一JS <code>1,418 KiB</code> 中 <code>1,036 KiB</code>（約73%）がMapLibre。分離で更新時再取得を最小化</td>
+                </tr>
+                <tr>
+                  <td><strong>3</strong></td>
+                  <td>低速回線時のオフライン自動切替タイムアウト</td>
+                  <td>混雑会場の「アンテナは立つがタイルが来ない」待ち時間を2.5〜3秒で回避</td>
+                </tr>
+                <tr>
+                  <td><strong>4</strong></td>
+                  <td>全8ホールGeoJSONの段階生成・キャッシュ</td>
+                  <td>約4,800席ポリゴンの初回一括生成を分割し、初期描画のメインスレッド負荷を軽減</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const STORAGE_KEY = 'comiket-map:qa-checklist:v1';
+      const ITEMS = [
+        {
+          id: 'startup',
+          title: '1. 起動から地図表示までの体感',
+          desc: 'アイコンタップ／URL読み込みから、地図と初回案内「席をタップしてお気に入り登録しよう」が表示されるまでの体感速度。',
+        },
+        {
+          id: 'offline',
+          title: '2. オフライン再読み込み',
+          desc: '機内モードONで再読み込みした際、白画面にならず館内マップ・待機列・コスプレ・お気に入りがそのまま表示されるか。',
+        },
+        {
+          id: 'viewports',
+          title: '3. iPhone通常 / Pro Max / Android大型端末での見え方',
+          desc: 'Dynamic Island・下部バー・右側ボタン列・左側カード・初回案内が重ならず見やすく収まるか。',
+        },
+        {
+          id: 'tap',
+          title: '4. 席タップの当たり判定',
+          desc: '空席タップで即「お気に入りに追加」できるか、隣接チップ切替・訪問済み切替・削除が片手で押しやすいか。',
+        },
+        {
+          id: 'layers',
+          title: '5. 待機列・コスプレ・巡回ルート表示の切り替え',
+          desc: '各トグルON/OFF、複数ON時のカード重なり、ルート消去確認ダイアログがストレスなく動くか。',
+        },
+        {
+          id: 'wallside',
+          title: '6. 壁際で数秒見て次の行き先が分かるか',
+          desc: '紙マップ感覚でパッと見て次のホール・列・方向を把握し、すぐスマホをしまえる見やすさになっているか。',
+        },
+      ];
+
+      const STATUS_LABELS = {
+        untested: '未確認',
+        ok: '確認OK',
+        warn: '要調整',
+        ng: 'NG',
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        return { device: '', env: '', results: {} };
+      }
+
+      let state = loadState();
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      const listEl = document.getElementById('checklist');
+      const countEl = document.getElementById('summary-count');
+      const deviceEl = document.getElementById('meta-device');
+      const envEl = document.getElementById('meta-env');
+      const toastEl = document.getElementById('toast');
+
+      deviceEl.value = state.device || '';
+      envEl.value = state.env || '';
+      deviceEl.addEventListener('input', () => { state.device = deviceEl.value; saveState(); });
+      envEl.addEventListener('input', () => { state.env = envEl.value; saveState(); });
+
+      function render() {
+        listEl.innerHTML = '';
+        let okCount = 0;
+        let testedCount = 0;
+        for (const item of ITEMS) {
+          const r = state.results[item.id] || { status: 'untested', note: '' };
+          if (r.status !== 'untested') testedCount++;
+          if (r.status === 'ok') okCount++;
+
+          const div = document.createElement('div');
+          div.className = 'item';
+          div.innerHTML = `
+            <div class="item-head">
+              <div class="item-title">${item.title}</div>
+              <div class="status-group">
+                ${['untested', 'ok', 'warn', 'ng']
+                  .map(
+                    (st) =>
+                      `<button type="button" class="status-btn ${r.status === st ? 'active-' + st : ''}" data-id="${item.id}" data-st="${st}">${STATUS_LABELS[st]}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+            <div class="item-desc">${item.desc}</div>
+            <textarea rows="2" placeholder="体感メモ・気づいた点（例: 起動約1.5秒、Pro Max幅でも重なりなし）" data-note-id="${item.id}"></textarea>
+          `;
+          div.querySelector('textarea').value = r.note || '';
+          listEl.appendChild(div);
+        }
+        countEl.textContent = `確認OK ${okCount} / 確認済 ${testedCount} / 全${ITEMS.length}`;
+      }
+
+      listEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-st]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const st = btn.dataset.st;
+        state.results[id] = { ...(state.results[id] || { note: '' }), status: st };
+        saveState();
+        render();
+      });
+
+      listEl.addEventListener('input', (e) => {
+        const ta = e.target.closest('textarea[data-note-id]');
+        if (!ta) return;
+        const id = ta.dataset.noteId;
+        state.results[id] = { ...(state.results[id] || { status: 'untested' }), note: ta.value };
+        saveState();
+      });
+
+      document.getElementById('btn-copy').addEventListener('click', async () => {
+        const lines = [
+          `## コミケ巡回マップ 確認結果（${new Date().toISOString().slice(0, 10)}）`,
+          `- 端末・ブラウザ: ${state.device || '（未記入）'}`,
+          `- 通信・バージョン: ${state.env || '（未記入）'}`,
+          '',
+        ];
+        for (const item of ITEMS) {
+          const r = state.results[item.id] || { status: 'untested', note: '' };
+          const memo = r.note ? ` — ${r.note.replace(/\n+/g, ' ')}` : '';
+          lines.push(`- [${STATUS_LABELS[r.status]}] ${item.title}${memo}`);
+        }
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          toastEl.textContent = 'Markdownをコピーしました！';
+          setTimeout(() => { toastEl.textContent = ''; }, 2500);
+        } catch {
+          toastEl.textContent = 'コピーに失敗しました（ブラウザ権限を確認してください）';
+        }
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        if (!confirm('この端末の確認記録をリセットしますか？')) return;
+        state = { device: '', env: '', results: {} };
+        deviceEl.value = '';
+        envEl.value = '';
+        saveState();
+        render();
+      });
+
+      const vpBar = document.getElementById('vp-bar');
+      const frame = document.getElementById('preview-frame');
+      vpBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-w]');
+        if (!btn) return;
+        vpBar.querySelectorAll('.vp-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        frame.width = btn.dataset.w;
+        frame.height = btn.dataset.h;
+      });
+
+      render();
+    </script>
+  </body>
+</html>
