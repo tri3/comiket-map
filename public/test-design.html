@@ -511,7 +511,7 @@
   <body>
     <div class="page">
       <header class="doc-header">
-        <div class="kicker">COMIKET PATROL MAP — VERIFICATION SHEET (v1.10)</div>
+        <div class="kicker">COMIKET PATROL MAP — VERIFICATION SHEET (v1.11)</div>
         <div class="header-row">
           <div>
             <h1>コミケ巡回マップ 動作確認テストページ</h1>
@@ -531,8 +531,8 @@
       <!-- 0. Side-by-side live comparison of the ACTUAL map app -->
       <section>
         <div class="sec-head">
-          <h2><span class="sec-num">01</span>マップ本体デザイン比較（現行版 vs 学術情報デザイン版）</h2>
-          <span class="summary-pill">本番 / には一切影響なし（?design=academic のみ適用）</span>
+          <h2><span class="sec-num">01</span>マップ本体デザイン比較（旧クラシック版 vs v1.11 本番・学術情報デザイン版）</h2>
+          <span class="summary-pill">v1.11 より学術デザインを本番デフォルト採用</span>
         </div>
         <p class="lead" style="margin:0 0 14px;">
           右側の「学術情報デザイン版」は、アプリ本体のUIそのもの（検索バー・日程タブ・右側ホールボタン・待機列／コスプレカード・初回案内）を
@@ -546,17 +546,17 @@
         <div class="compare-grid">
           <div class="compare-col">
             <div class="compare-head">
-              <span class="compare-title">A. 現行デザイン（/）</span>
-              <a class="btn" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/" target="_blank" rel="noopener">別タブで開く</a>
+              <span class="compare-title">A. 旧クラシック版（/?design=classic）</span>
+              <a class="btn" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/?design=classic" target="_blank" rel="noopener">別タブで開く</a>
             </div>
-            <iframe id="frame-current" src="/" width="390" height="740" title="現行デザイン プレビュー"></iframe>
+            <iframe id="frame-current" src="/?design=classic" width="390" height="740" title="旧クラシック版 プレビュー"></iframe>
           </div>
           <div class="compare-col">
             <div class="compare-head">
-              <span class="compare-title">B. 学術情報デザイン版（/?design=academic） <span class="compare-badge">テスト</span></span>
-              <a class="btn btn-accent" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/?design=academic" target="_blank" rel="noopener">別タブで開く</a>
+              <span class="compare-title">B. v1.11 本番・学術デザイン版（/） <span class="compare-badge">本番採用</span></span>
+              <a class="btn btn-accent" style="min-height:34px;padding:4px 10px;font-size:12px;" href="/" target="_blank" rel="noopener">別タブで開く</a>
             </div>
-            <iframe id="frame-academic" src="/?design=academic" width="390" height="740" title="学術情報デザイン版 プレビュー"></iframe>
+            <iframe id="frame-academic" src="/" width="390" height="740" title="v1.11 本番・学術デザイン版 プレビュー"></iframe>
           </div>
         </div>
       </section>

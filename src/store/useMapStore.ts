@@ -130,7 +130,7 @@ function loadSavedTheme(): ThemeMode {
   } catch {
     // ignore
   }
-  return 'dark';
+  return 'light';
 }
 
 export const useMapStore = create<MapStoreState>((set, get) => ({

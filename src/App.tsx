@@ -26,9 +26,16 @@ export function App() {
   const selectedCosplayId = useMapStore((s) => s.selectedCosplayId);
   const showListDrawer = useMapStore((s) => s.showListDrawer);
   const showCalibration = useMapStore((s) => s.showCalibration);
-  const isAcademicDesign =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('design') === 'academic';
+  const designParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('design')
+      : null;
+  const designAttr =
+    designParam === 'classic'
+      ? undefined
+      : theme === 'light'
+        ? 'academic'
+        : 'academic-dark';
 
   useEffect(() => {
     void hydrate();
@@ -40,7 +47,7 @@ export function App() {
 
   return (
     <main
-      data-design={isAcademicDesign ? 'academic' : undefined}
+      data-design={designAttr}
       className={`relative w-full h-full overflow-hidden ${
         theme === 'light' ? 'bg-slate-100 text-slate-900' : 'bg-slate-950 text-slate-100'
       }`}

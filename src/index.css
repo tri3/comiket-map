@@ -154,3 +154,30 @@ body,
   color: var(--acad-main) !important;
   border-radius: 3px !important;
 }
+
+/* Academic Dark variant: keeps crisp 4-6px corners, UD Gothic, and restrained 3-color contrast */
+[data-design="academic-dark"] {
+  font-family: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+
+[data-design="academic-dark"] .rounded-2xl,
+[data-design="academic-dark"] .rounded-xl {
+  border-radius: 6px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-design="academic-dark"] .rounded-lg {
+  border-radius: 4px !important;
+}
+
+[data-design="academic-dark"] .bg-orange-600\/90,
+[data-design="academic-dark"] .bg-pink-600\/90,
+[data-design="academic-dark"] .bg-pink-600 {
+  background-color: #d95f02 !important;
+  border-color: #f97316 !important;
+}
+
+[data-design="academic-dark"] .bg-slate-950\/55,
+[data-design="academic-dark"] .bg-slate-950\/50 {
+  border-radius: 3px !important;
+}
