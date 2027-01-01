@@ -125,7 +125,7 @@ export function generateEast13GeoData(
     {
       type: 'Feature',
       properties: { name: '東ガレリア', hallKey: '東ガレリア', active: false },
-      geometry: makeEastRectPolygon(0, -40, 260, 24, cal),
+      geometry: makeEastRectPolygon(0, -34, 260, 24, cal),
     },
     {
       type: 'Feature',
@@ -361,7 +361,7 @@ export function generateEast13GeoData(
     }
   }
   addBlockLabel('ア', 4.2, 21.0, true);
-  addBlockLabel('東ガレリア', 130, -28, true);
+  addBlockLabel('東ガレリア', 130, -22, true);
   {
     const [bLng, bLat] = localToLngLat(-110, -108, cal);
     blockLabelFeatures.push({
