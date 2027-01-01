@@ -1,6 +1,7 @@
-import { CheckCircle2, Circle, ExternalLink, Flag, Star, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Circle, ExternalLink, Flag, Plus, Star, Trash2, X } from 'lucide-react';
 import { useMapStore } from '../store/useMapStore';
-import { getCatalogColor, getDayLabel, parseSpaceCode } from '../lib/spaceParser';
+import { CATALOG_COLORS, getCatalogColor, getDayLabel, parseSpaceCode } from '../lib/spaceParser';
 import type { FavoriteCircle } from '../types';
 
 export function BottomSheet() {
@@ -10,10 +11,27 @@ export function BottomSheet() {
   const nearbySpaceKeys = useMapStore((s) => s.nearbySpaceKeys);
   const originCircleId = useMapStore((s) => s.originCircleId);
   const selectSpace = useMapStore((s) => s.selectSpace);
+  const addCircle = useMapStore((s) => s.addCircle);
+  const removeCircle = useMapStore((s) => s.removeCircle);
   const toggleVisited = useMapStore((s) => s.toggleVisited);
   const togglePriority = useMapStore((s) => s.togglePriority);
   const setOriginCircleId = useMapStore((s) => s.setOriginCircleId);
   const isLight = useMapStore((s) => s.theme === 'light');
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftSide, setDraftSide] = useState<'a' | 'b' | 'ab'>('a');
+  const [draftDay, setDraftDay] = useState<2 | 3>(dayFilter === 3 ? 3 : 2);
+  const [draftColor, setDraftColor] = useState<number>(1);
+  const [draftPriority, setDraftPriority] = useState<boolean>(false);
+
+  useEffect(() => {
+    setShowAddForm(false);
+    setDraftName('');
+    setDraftSide('a');
+    setDraftDay(dayFilter === 3 ? 3 : 2);
+    setDraftPriority(false);
+  }, [selectedSpaceKey, dayFilter]);
 
   if (!selectedSpaceKey) return null;
 
@@ -35,6 +53,139 @@ export function BottomSheet() {
       .replace(/^西([12])/, 'W$1 ')
       .replace(/^南([12])/, 'S$1 ')
       .replace(/^東([1-8])/, 'E$1 ');
+
+  const handleAddCircle = () => {
+    const fullSpace = `${selectedSpaceKey}${draftSide}`;
+    addCircle({
+      space: fullSpace,
+      name: draftName.trim() || fullSpace,
+      day: draftDay,
+      color: draftColor,
+      priority: draftPriority,
+    });
+    setDraftName('');
+    setDraftPriority(false);
+    setShowAddForm(false);
+  };
+
+  const renderAddForm = () => (
+    <div
+      className={`rounded-xl border p-2.5 space-y-2 ${
+        isLight
+          ? 'bg-slate-50 border-slate-300 text-slate-900'
+          : 'bg-slate-800/80 border-slate-700 text-slate-100'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold">
+          {selectedSpaceKey}
+          {draftSide} をお気に入りに追加
+        </span>
+        <div className="flex items-center gap-1">
+          {(['a', 'b', 'ab'] as const).map((side) => (
+            <button
+              key={side}
+              type="button"
+              onClick={() => setDraftSide(side)}
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition ${
+                draftSide === side
+                  ? 'bg-sky-500 text-white'
+                  : isLight
+                    ? 'bg-slate-200 text-slate-700'
+                    : 'bg-slate-700 text-slate-300'
+              }`}
+            >
+              {side}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={draftName}
+          onChange={(e) => setDraftName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleAddCircle();
+          }}
+          placeholder="サークル名（省略可・そのまま追加OK）"
+          className={`flex-1 min-w-0 px-2.5 py-2 rounded-lg border text-xs focus:outline-none focus:border-sky-500 ${
+            isLight
+              ? 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
+              : 'bg-slate-900 border-slate-600 text-white placeholder-slate-400'
+          }`}
+        />
+        <div className="flex items-center gap-1 shrink-0">
+          {([2, 3] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDraftDay(d)}
+              className={`px-2 py-2 rounded-lg text-[11px] font-bold transition ${
+                draftDay === d
+                  ? 'bg-sky-500 text-white'
+                  : isLight
+                    ? 'bg-slate-200 text-slate-700'
+                    : 'bg-slate-700 text-slate-300'
+              }`}
+            >
+              {getDayLabel(d)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 9-color selector + Priority toggle */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          {Object.entries(CATALOG_COLORS).map(([idStr, meta]) => {
+            const id = Number(idStr);
+            const active = draftColor === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDraftColor(id)}
+                aria-label={`色: ${meta.name}`}
+                title={meta.name}
+                className={`w-6 h-6 rounded-full transition active:scale-90 ${
+                  active ? 'ring-2 ring-offset-2 ring-sky-400 scale-110' : 'opacity-80 hover:opacity-100'
+                } ${isLight ? 'ring-offset-white' : 'ring-offset-slate-900'}`}
+                style={{ backgroundColor: meta.hex }}
+              />
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setDraftPriority((v) => !v)}
+          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border active:scale-95 ${
+            draftPriority
+              ? isLight
+                ? 'bg-amber-100 border-amber-400 text-amber-900'
+                : 'bg-amber-500/25 border-amber-400 text-amber-200'
+              : isLight
+                ? 'bg-white border-slate-300 text-slate-700'
+                : 'bg-slate-900 border-slate-600 text-slate-300'
+          }`}
+        >
+          <Star className={`w-3.5 h-3.5 ${draftPriority ? 'fill-amber-400 text-amber-400' : ''}`} />
+          <span>最優先</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleAddCircle}
+        className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow active:scale-95"
+      >
+        <Plus className="w-4 h-4" />
+        <span>お気に入りに追加（端末保存）</span>
+      </button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 pb-[max(12px,env(safe-area-inset-bottom))] px-2.5 pointer-events-none">
@@ -92,15 +243,18 @@ export function BottomSheet() {
         </div>
 
         {/* Body */}
-        <div className="p-3 space-y-2.5 max-h-[42dvh] overflow-y-auto">
+        <div className="p-3 space-y-2.5 max-h-[52dvh] overflow-y-auto">
           {selectedFavs.length === 0 ? (
-            <div className="py-2 text-center">
-              <div className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-slate-200'}`}>
-                {selectedSpaceKey}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <div className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-slate-200'}`}>
+                  {selectedSpaceKey}
+                </div>
+                <div className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  お気に入り未登録
+                </div>
               </div>
-              <div className={`text-xs mt-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                このスペースにはお気に入り未登録です。上のチップから近隣お気に入りへ切替できます。
-              </div>
+              {renderAddForm()}
             </div>
           ) : (
             selectedFavs.map((circle) => {
@@ -253,10 +407,43 @@ export function BottomSheet() {
                       <Flag className="w-3.5 h-3.5" />
                       <span>{isOrigin ? '起点設定中（解除）' : 'ここを起点にルート'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => removeCircle(circle.id)}
+                      className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 ${
+                        isLight
+                          ? 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100'
+                          : 'bg-rose-950/60 border border-rose-800/80 text-rose-300 hover:bg-rose-900/70'
+                      }`}
+                      title="お気に入りから削除"
+                      aria-label="お気に入りから削除"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               );
             })
+          )}
+
+          {selectedFavs.length > 0 && (
+            showAddForm ? (
+              renderAddForm()
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowAddForm(true)}
+                className={`w-full py-2 px-3 rounded-xl border border-dashed text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 ${
+                  isLight
+                    ? 'border-slate-300 text-slate-600 hover:bg-slate-100'
+                    : 'border-slate-700 text-slate-300 hover:bg-slate-800/80'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>このスペースに別サークルを追加 (a/b・別日)</span>
+              </button>
+            )
           )}
         </div>
       </div>

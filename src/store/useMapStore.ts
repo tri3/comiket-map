@@ -41,6 +41,14 @@ interface MapStoreState {
 
   hydrate: () => Promise<void>;
   importPayload: (payload: FavoritesPayload, sourceLabel?: string) => void;
+  addCircle: (input: {
+    space: string;
+    name: string;
+    day: number;
+    color: number;
+    priority: boolean;
+  }) => FavoriteCircle;
+  removeCircle: (circleId: number) => void;
   clearCircles: () => void;
   toggleVisited: (circleId: number) => void;
   togglePriority: (circleId: number) => void;
@@ -188,6 +196,67 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
     set({
       circles: normalized.circles,
       loadedSource: normalized.source ?? 'JSONインポート',
+    });
+  },
+
+  addCircle: (input) => {
+    const current = get().circles;
+    const nextId = current.reduce((max, c) => (c.id > max ? c.id : max), 0) + 1;
+    const created: FavoriteCircle = {
+      id: nextId,
+      name: input.name.trim() || input.space,
+      day: input.day,
+      space: input.space,
+      priority: input.priority,
+      color: input.color,
+      visited: false,
+      xHandle: null,
+    };
+    const next = [...current, created];
+    const source = get().loadedSource || '端末手動登録';
+    const payload: FavoritesPayload = {
+      circles: next,
+      count: next.length,
+      exportedAt: new Date().toISOString(),
+      source,
+    };
+    localStorage.setItem(STORAGE_KEY_CIRCLES, JSON.stringify(payload));
+    set({
+      circles: next,
+      loadedSource: source,
+      selectedCircleId: created.id,
+    });
+    return created;
+  },
+
+  removeCircle: (circleId) => {
+    const next = get().circles.filter((c) => c.id !== circleId);
+    const nextOrigin = get().originCircleId === circleId ? null : get().originCircleId;
+    if (nextOrigin === null && get().originCircleId === circleId) {
+      localStorage.removeItem(STORAGE_KEY_ORIGIN);
+    }
+    if (next.length === 0) {
+      localStorage.removeItem(STORAGE_KEY_CIRCLES);
+      set({
+        circles: [],
+        loadedSource: '',
+        originCircleId: null,
+        selectedCircleId: null,
+        showRoute: false,
+      });
+      return;
+    }
+    const payload: FavoritesPayload = {
+      circles: next,
+      count: next.length,
+      exportedAt: new Date().toISOString(),
+      source: get().loadedSource || '端末手動登録',
+    };
+    localStorage.setItem(STORAGE_KEY_CIRCLES, JSON.stringify(payload));
+    set({
+      circles: next,
+      originCircleId: nextOrigin,
+      selectedCircleId: get().selectedCircleId === circleId ? null : get().selectedCircleId,
     });
   },
 
