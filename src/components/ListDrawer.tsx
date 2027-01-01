@@ -291,7 +291,7 @@ export function ListDrawer() {
           </div>
           <div className="flex items-center gap-2">
             <a
-              href="https://docs.google.com/forms/d/e/1FAIpQLSeeucwzbCpjd_3J_8e5vRin9JCZZJgZryX4H3Cl9NetSzKkEw/viewform"
+              href="https://forms.gle/MT8gmsM8iiZTWKCv8"
               target="_blank"
               rel="noopener noreferrer"
               className={`flex-1 min-h-[44px] px-2.5 rounded-xl border font-bold flex items-center justify-center gap-1.5 active:scale-95 ${

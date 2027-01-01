@@ -4,7 +4,7 @@
 
 - **テスト公開 URL**: https://comiket-map.vercel.app
 - **フィードバック受付**:
-  - [Googleフォーム（アカウント不要・匿名可）](https://docs.google.com/forms/d/e/1FAIpQLSeeucwzbCpjd_3J_8e5vRin9JCZZJgZryX4H3Cl9NetSzKkEw/viewform)
+  - [Googleフォーム（アカウント不要・匿名可）](https://forms.gle/MT8gmsM8iiZTWKCv8)
   - [GitHub Issues](https://github.com/tri3/comiket-map/issues)
 
 ---
@@ -37,7 +37,7 @@
 ## バグ報告・要望・待機列の違いについて（Googleフォーム / GitHub Issues）
 
 テスト公開を通じて、実際の参加体験と地図の違いを集めています。
-お気づきの点は **[Googleフォーム（アカウント不要・匿名可）](https://docs.google.com/forms/d/e/1FAIpQLSeeucwzbCpjd_3J_8e5vRin9JCZZJgZryX4H3Cl9NetSzKkEw/viewform)** または **[GitHub Issues](https://github.com/tri3/comiket-map/issues)** からお気軽に投稿してください。
+お気づきの点は **[Googleフォーム（アカウント不要・匿名可）](https://forms.gle/MT8gmsM8iiZTWKCv8)** または **[GitHub Issues](https://github.com/tri3/comiket-map/issues)** からお気軽に投稿してください。
 
 - **待機列・入場動線の違い**: 実際に歩いた道順や地図との違い
 - **バグ報告**: 表示崩れや動作不良
