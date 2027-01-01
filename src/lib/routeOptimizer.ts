@@ -108,9 +108,9 @@ function buildUnifiedAisleGraph(): AisleGraph {
 
   // --- East Galleria & real Comiket West<->East outdoor crosswalk route ---
   // (West 1 -> Prayer room -> SE along road -> West 2 Gate crosswalk -> NW on East side -> East Terminal -> East 1)
-  const [galE3X, galE3Y] = eastToUnified(48, -8);
-  const [galE2X, galE2Y] = eastToUnified(138, -8);
-  const [galE1X, galE1Y] = eastToUnified(220, -8);
+  const [galE3X, galE3Y] = eastToUnified(48, -16);
+  const [galE2X, galE2Y] = eastToUnified(138, -16);
+  const [galE1X, galE1Y] = eastToUnified(220, -16);
   const galE3 = getOrAdd(galE3X, galE3Y);
   const galE2 = getOrAdd(galE2X, galE2Y);
   const galE1 = getOrAdd(galE1X, galE1Y);
