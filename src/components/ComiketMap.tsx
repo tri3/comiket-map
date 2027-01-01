@@ -78,6 +78,36 @@ export function ComiketMap() {
   const focusRequest = useMapStore((s) => s.focusRequest);
   const selectSpace = useMapStore((s) => s.selectSpace);
 
+  const [showRouteClearConfirm, setShowRouteClearConfirm] = useState(false);
+  const [dontAskRouteClearAgain, setDontAskRouteClearAgain] = useState(false);
+
+  const handleRequestClearRoute = () => {
+    try {
+      if (localStorage.getItem('comiket-map:skip-route-clear-confirm:v1') === '1') {
+        setOriginCircleId(null);
+        setShowRoute(false);
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setDontAskRouteClearAgain(false);
+    setShowRouteClearConfirm(true);
+  };
+
+  const handleConfirmClearRoute = () => {
+    if (dontAskRouteClearAgain) {
+      try {
+        localStorage.setItem('comiket-map:skip-route-clear-confirm:v1', '1');
+      } catch {
+        // ignore
+      }
+    }
+    setShowRouteClearConfirm(false);
+    setOriginCircleId(null);
+    setShowRoute(false);
+  };
+
   const west1Geo = useMemo(() => generateWest1GeoData(calibration), [calibration]);
   // 3 locked orientations:
   // - north:          bearingDeg - 180 (-33.4 deg, North/Station up, West halls vertical)
@@ -1455,10 +1485,7 @@ export function ComiketMap() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setOriginCircleId(null);
-                setShowRoute(false);
-              }}
+              onClick={handleRequestClearRoute}
               className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 active:scale-95 ${
                 isLight
                   ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
@@ -1646,6 +1673,63 @@ export function ComiketMap() {
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
         >
           オフラインのため館内マップのみで表示中
+        </div>
+      )}
+
+      {/* Confirm dialog for clearing route */}
+      {showRouteClearConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowRouteClearConfirm(false)}
+        >
+          <div
+            className={`w-full max-w-xs rounded-2xl border p-4 shadow-2xl space-y-3 ${
+              isLight
+                ? 'bg-white border-slate-300 text-slate-900'
+                : 'bg-slate-900 border-slate-700 text-slate-100'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold">巡回ルートを消去しますか？</h3>
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                現在の巡回ルート表示とルート起点設定をリセットします（お気に入りリスト自体は消えません）。
+              </p>
+            </div>
+
+            <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={dontAskRouteClearAgain}
+                onChange={(e) => setDontAskRouteClearAgain(e.target.checked)}
+                className="w-4 h-4 rounded accent-sky-500"
+              />
+              <span className={`text-xs font-medium ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                次回から確認しない
+              </span>
+            </label>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowRouteClearConfirm(false)}
+                className={`flex-1 min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold active:scale-95 ${
+                  isLight
+                    ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                    : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClearRoute}
+                className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow active:scale-95"
+              >
+                消去する
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
