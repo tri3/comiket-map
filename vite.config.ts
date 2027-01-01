@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'コミケマップ — 西1プロトタイプ',
+        name: 'コミケ巡回＆待機列マップ（非公式テスト版）',
         short_name: 'コミケマップ',
-        description: 'MapLibre GL JS によるコミックマーケット会場マップ（オフライン対応・西1先行版）',
+        description: '東京ビッグサイト実地図上のコミックマーケット巡回・待機列・コスプレエリアマップ（オフライン対応PWA・非公式テスト版）',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',

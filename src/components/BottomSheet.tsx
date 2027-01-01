@@ -16,6 +16,7 @@ export function BottomSheet() {
   const toggleVisited = useMapStore((s) => s.toggleVisited);
   const togglePriority = useMapStore((s) => s.togglePriority);
   const setOriginCircleId = useMapStore((s) => s.setOriginCircleId);
+  const setDayFilter = useMapStore((s) => s.setDayFilter);
   const isLight = useMapStore((s) => s.theme === 'light');
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -63,6 +64,9 @@ export function BottomSheet() {
       color: draftColor,
       priority: draftPriority,
     });
+    if (dayFilter !== 'all' && dayFilter !== draftDay) {
+      setDayFilter(draftDay);
+    }
     setDraftName('');
     setDraftPriority(false);
     setShowAddForm(false);
