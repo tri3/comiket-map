@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Map as MapIcon, RotateCcw, SkipForward, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Map as MapIcon, RotateCcw, SkipForward, Star } from 'lucide-react';
 import { useMapStore } from '../store/useMapStore';
 import { generateWest1GeoData } from '../lib/west1Geometry';
 import { buildWest1Route } from '../lib/routeOptimizer';
@@ -24,8 +24,8 @@ export function DestinationOverlay() {
   const setShowDestinationMode = useMapStore((s) => s.setShowDestinationMode);
 
   const [skippedIds, setSkippedIds] = useState<number[]>([]);
-  const [undoStack, setUndoStack] = useState<number[]>([]);
   const [pinnedId, setPinnedId] = useState<number | null>(null);
+  const [inspectId, setInspectId] = useState<number | null>(null);
 
   const west1Geo = useMemo(() => generateWest1GeoData(calibration), [calibration]);
 
@@ -34,20 +34,15 @@ export function DestinationOverlay() {
     [circles, dayFilter]
   );
 
-  // Ordered unvisited destinations using existing 2-stage hall/aisle optimizer
-  const orderedStops = useMemo(() => {
-    const unvisited = dayCircles.filter((c) => !c.visited);
-    if (unvisited.length === 0) return [];
-    const res = buildWest1Route(unvisited, west1Geo.spaceIndex, calibration, originCircleId, {
-      includeVisited: false,
+  // Full route including already-visited stops so "前へ" can inspect previous stops without removing 済
+  const allRouteStops = useMemo(() => {
+    if (dayCircles.length === 0) return [];
+    const res = buildWest1Route(dayCircles, west1Geo.spaceIndex, calibration, originCircleId, {
+      includeVisited: true,
       priorityFirst: priorityFirstRoute,
       southToEastMode,
     });
-    if (skippedIds.length === 0) return res.stops;
-    const skippedSet = new Set(skippedIds);
-    const active = res.stops.filter((s) => !skippedSet.has(s.circle.id));
-    const deferred = res.stops.filter((s) => skippedSet.has(s.circle.id));
-    return [...active, ...deferred];
+    return res.stops;
   }, [
     dayCircles,
     west1Geo.spaceIndex,
@@ -55,8 +50,18 @@ export function DestinationOverlay() {
     originCircleId,
     priorityFirstRoute,
     southToEastMode,
-    skippedIds,
   ]);
+
+  // Derive unvisited destinations directly from allRouteStops so marking a stop 済
+  // NEVER reshuffles the remaining route order and stays 100% in sync with the map line.
+  const orderedStops = useMemo(() => {
+    const unvisitedStops = allRouteStops.filter((s) => !s.circle.visited);
+    if (skippedIds.length === 0) return unvisitedStops;
+    const skippedSet = new Set(skippedIds);
+    const active = unvisitedStops.filter((s) => !skippedSet.has(s.circle.id));
+    const deferred = unvisitedStops.filter((s) => skippedSet.has(s.circle.id));
+    return [...active, ...deferred];
+  }, [allRouteStops, skippedIds]);
 
   const displayStops = useMemo(() => {
     if (pinnedId === null) return orderedStops;
@@ -65,34 +70,52 @@ export function DestinationOverlay() {
     return [orderedStops[idx], ...orderedStops.slice(0, idx), ...orderedStops.slice(idx + 1)];
   }, [orderedStops, pinnedId]);
 
-  const currentStop = displayStops[0] ?? null;
+  const activeStop = displayStops[0] ?? null;
+  const inspectedStop = useMemo(
+    () => (inspectId === null ? null : allRouteStops.find((s) => s.circle.id === inspectId) ?? null),
+    [inspectId, allRouteStops]
+  );
+  const currentStop = inspectedStop ?? activeStop;
+
+  // Previous stop along the full route (allows stepping back into already-visited 済 stops)
+  const prevStop = useMemo(() => {
+    if (allRouteStops.length === 0) return null;
+    if (!currentStop) {
+      return allRouteStops[allRouteStops.length - 1] ?? null;
+    }
+    const idx = allRouteStops.findIndex((s) => s.circle.id === currentStop.circle.id);
+    if (idx > 0) return allRouteStops[idx - 1];
+    return null;
+  }, [allRouteStops, currentStop]);
 
   // Bottom 2-row box:
   // - Top row: next unvisited priority stop (if any)
-  // - Bottom row: next seat (preferring nearest same-hall non-priority stop when nextStop is priority, else nextStop)
-  const { nextPriorityStop, nextSeatStop } = useMemo(() => {
+  // - Bottom row: next seat (or nearest same-hall non-priority seat if route's immediate next is priority)
+  const { nextPriorityStop, nextSeatStop, priorityIsImmediateNext } = useMemo(() => {
     const rest = displayStops.slice(1);
     if (rest.length === 0) {
-      return { nextPriorityStop: null, nextSeatStop: null };
+      return { nextPriorityStop: null, nextSeatStop: null, priorityIsImmediateNext: false };
     }
     const priStop = rest.find((s) => s.circle.priority) ?? null;
 
     if (!priStop) {
-      return { nextPriorityStop: null, nextSeatStop: rest[0] };
+      return { nextPriorityStop: null, nextSeatStop: rest[0], priorityIsImmediateNext: false };
     }
 
-    // Find a distinct "next seat" for the bottom row
+    const isPriNext = rest[0].circle.id === priStop.circle.id;
+
+    // Find a distinct seat for the bottom row
     const nonPri = rest.filter((s) => s.circle.id !== priStop.circle.id);
     if (nonPri.length === 0) {
-      return { nextPriorityStop: priStop, nextSeatStop: null };
+      return { nextPriorityStop: priStop, nextSeatStop: null, priorityIsImmediateNext: isPriNext };
     }
 
     // If route's immediate next is NOT the priority stop, use it directly
-    if (rest[0].circle.id !== priStop.circle.id) {
-      return { nextPriorityStop: priStop, nextSeatStop: rest[0] };
+    if (!isPriNext) {
+      return { nextPriorityStop: priStop, nextSeatStop: rest[0], priorityIsImmediateNext: false };
     }
 
-    // Otherwise (route's next IS the priority stop), pick the nearest same-hall non-priority seat if available, else next in route
+    // Otherwise (route's immediate next IS the priority stop), show nearest same-hall non-priority seat as alternative
     if (currentStop) {
       let bestNear = null as (typeof nonPri)[number] | null;
       let bestDist = Infinity;
@@ -107,11 +130,11 @@ export function DestinationOverlay() {
         }
       }
       if (bestNear) {
-        return { nextPriorityStop: priStop, nextSeatStop: bestNear };
+        return { nextPriorityStop: priStop, nextSeatStop: bestNear, priorityIsImmediateNext: true };
       }
     }
 
-    return { nextPriorityStop: priStop, nextSeatStop: nonPri[0] };
+    return { nextPriorityStop: priStop, nextSeatStop: nonPri[0], priorityIsImmediateNext: true };
   }, [displayStops, currentStop]);
 
   const calcApproxDistM = (from: (typeof displayStops)[number] | null, to: (typeof displayStops)[number] | null): number | null => {
@@ -141,9 +164,40 @@ export function DestinationOverlay() {
     if (!currentStop) return;
     const id = currentStop.circle.id;
     toggleVisited(id);
-    setUndoStack((prev) => [...prev.slice(-9), id]);
     setSkippedIds((prev) => prev.filter((x) => x !== id));
     setPinnedId(null);
+    setInspectId(null);
+  };
+
+  const handlePrev = () => {
+    if (!prevStop) return;
+    setInspectId(prevStop.circle.id);
+  };
+
+  const handleForwardFromVisited = () => {
+    if (!currentStop) {
+      setInspectId(null);
+      return;
+    }
+    const idx = allRouteStops.findIndex((s) => s.circle.id === currentStop.circle.id);
+    if (idx >= 0 && idx + 1 < allRouteStops.length) {
+      const nextCand = allRouteStops[idx + 1];
+      if (!nextCand.circle.visited || (activeStop && nextCand.circle.id === activeStop.circle.id)) {
+        setInspectId(null);
+      } else {
+        setInspectId(nextCand.circle.id);
+      }
+    } else {
+      setInspectId(null);
+    }
+  };
+
+  const handleUnvisitCurrent = () => {
+    if (!currentStop || !currentStop.circle.visited) return;
+    const id = currentStop.circle.id;
+    toggleVisited(id);
+    setPinnedId(id);
+    setInspectId(null);
   };
 
   const handleSkip = () => {
@@ -151,21 +205,12 @@ export function DestinationOverlay() {
     const id = currentStop.circle.id;
     setSkippedIds((prev) => [...prev.filter((x) => x !== id), id]);
     setPinnedId(null);
-  };
-
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const lastId = undoStack[undoStack.length - 1];
-    const target = circles.find((c) => c.id === lastId);
-    if (target && target.visited) {
-      toggleVisited(lastId);
-    }
-    setUndoStack((prev) => prev.slice(0, -1));
-    setPinnedId(null);
+    setInspectId(null);
   };
 
   const handlePickDestination = (circleId: number) => {
     setPinnedId(circleId);
+    setInspectId(null);
     setSkippedIds((prev) => prev.filter((x) => x !== circleId));
   };
 
@@ -229,6 +274,12 @@ export function DestinationOverlay() {
                     >
                       {formatReadableSpace(currentStop.circle.space)}
                     </span>
+                    {currentStop.circle.visited && (
+                      <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded text-xs font-black bg-blue-600 text-white">
+                        <Check className="w-3.5 h-3.5 stroke-[3] shrink-0" />
+                        <span>訪問済み</span>
+                      </span>
+                    )}
                     {currentStop.circle.priority && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-black bg-[#d95f02] text-white">
                         <Star className="w-3.5 h-3.5 fill-white shrink-0" />
@@ -249,47 +300,81 @@ export function DestinationOverlay() {
                 </div>
               </div>
 
-              {/* Primary action row: huge >=52px Arrived button + safe Undo & Skip (>=44px) */}
+              {/* Primary action row: Left "前へ" (inspect previous even if 済) + Center primary + Right Skip/Unvisit */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleArrived}
-                  className="flex-1 min-h-[52px] px-4 py-3 rounded-lg bg-[#d95f02] hover:bg-[#b84f00] text-white text-base font-black flex items-center justify-center gap-2 shadow active:scale-[0.98]"
+                  onClick={handlePrev}
+                  disabled={!prevStop}
+                  className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
+                    !prevStop
+                      ? isLight
+                        ? 'bg-slate-200 border-slate-300 text-slate-400 cursor-not-allowed shadow-none'
+                        : 'bg-slate-800/60 border-slate-700 text-slate-500 cursor-not-allowed shadow-none'
+                      : isLight
+                        ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
+                        : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
+                  }`}
+                  title="訪問済み(済)を保ったまま前の席を確認する"
                 >
-                  <Check className="w-5 h-5 stroke-[3]" />
-                  <span>到着した・次へ</span>
+                  <ChevronLeft className="w-4 h-4" />
+                  <span className="text-[10px]">前へ</span>
                 </button>
 
-                {orderedStops.length > 1 && (
+                {currentStop.circle.visited ? (
                   <button
                     type="button"
-                    onClick={handleSkip}
-                    className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
+                    onClick={handleForwardFromVisited}
+                    className={`flex-1 min-h-[52px] px-4 py-3 rounded-lg text-white text-base font-black flex items-center justify-center gap-2 shadow active:scale-[0.98] ${
                       isLight
-                        ? 'bg-[#1b365d] border-[#1b365d] text-white hover:bg-[#132847]'
-                        : 'bg-sky-700 border-sky-500 text-white hover:bg-sky-600'
+                        ? 'bg-[#1b365d] hover:bg-[#132847]'
+                        : 'bg-sky-600 hover:bg-sky-500'
                     }`}
-                    title="この席を後回しにする"
                   >
-                    <SkipForward className="w-4 h-4" />
-                    <span className="text-[10px]">後回し</span>
+                    <span>次へ</span>
+                    <ChevronRight className="w-5 h-5 stroke-[3]" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleArrived}
+                    className="flex-1 min-h-[52px] px-4 py-3 rounded-lg bg-[#d95f02] hover:bg-[#b84f00] text-white text-base font-black flex items-center justify-center gap-2 shadow active:scale-[0.98]"
+                  >
+                    <Check className="w-5 h-5 stroke-[3]" />
+                    <span>到着した・次へ</span>
                   </button>
                 )}
 
-                {undoStack.length > 0 && (
+                {currentStop.circle.visited ? (
                   <button
                     type="button"
-                    onClick={handleUndo}
-                    className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
+                    onClick={handleUnvisitCurrent}
+                    className={`shrink-0 min-w-[56px] min-h-[52px] px-2 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
                       isLight
                         ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
                         : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
                     }`}
-                    title="1つ前の到着を取り消す"
+                    title="この席の訪問済み(済)を解除して未訪問に戻す"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span className="text-[10px]">戻す</span>
+                    <span className="text-[10px]">済を解除</span>
                   </button>
+                ) : (
+                  orderedStops.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleSkip}
+                      className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
+                        isLight
+                          ? 'bg-[#1b365d] border-[#1b365d] text-white hover:bg-[#132847]'
+                          : 'bg-sky-700 border-sky-500 text-white hover:bg-sky-600'
+                      }`}
+                      title="この席を後回しにする"
+                    >
+                      <SkipForward className="w-4 h-4" />
+                      <span className="text-[10px]">後回し</span>
+                    </button>
+                  )
                 )}
               </div>
             </div>
@@ -303,21 +388,21 @@ export function DestinationOverlay() {
               <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                 {totalDayCount === 0
                   ? '地図へ戻って席をタップすると、ここに大きく順番が表示されます。'
-                  : 'お疲れさまでした！「戻す」か「地図へ戻る」から確認できます。'}
+                  : 'お疲れさまでした！「前の席を確認」か「地図へ戻る」から確認できます。'}
               </p>
               <div className="flex items-center justify-center gap-2 pt-1">
-                {undoStack.length > 0 && (
+                {prevStop && (
                   <button
                     type="button"
-                    onClick={handleUndo}
+                    onClick={handlePrev}
                     className={`min-h-[44px] px-4 rounded-lg border text-xs font-bold flex items-center gap-1.5 shadow active:scale-95 ${
                       isLight
                         ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
                         : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
                     }`}
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>1つ前に戻す</span>
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>前の席を確認</span>
                   </button>
                 )}
                 <button
@@ -354,8 +439,8 @@ export function DestinationOverlay() {
                   className="min-h-[44px] py-1.5 px-1 flex items-center gap-2.5 text-left active:opacity-75"
                   title="タップしてこの最優先席を今の目的地にする"
                 >
-                  <span className="w-[74px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded bg-[#d95f02] text-white">
-                    ★ 次の最優先
+                  <span className="w-[78px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded bg-[#d95f02] text-white">
+                    {priorityIsImmediateNext ? '★ 次(最優先)' : '★ 次の最優先'}
                   </span>
                   <span
                     className={`text-xl sm:text-2xl font-black tracking-tight leading-none shrink-0 ${
@@ -393,11 +478,11 @@ export function DestinationOverlay() {
                   title="タップしてこの席を今の目的地にする"
                 >
                   <span
-                    className={`w-[74px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded ${
+                    className={`w-[78px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded ${
                       isLight ? 'bg-[#1b365d] text-white' : 'bg-sky-700 text-white'
                     }`}
                   >
-                    次の席
+                    {priorityIsImmediateNext ? '近くの席' : '次の席'}
                   </span>
                   <span
                     className={`text-xl sm:text-2xl font-black tracking-tight leading-none shrink-0 ${

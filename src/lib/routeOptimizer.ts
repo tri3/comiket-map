@@ -628,36 +628,10 @@ export function buildWest1Route(
 
   const aisleCost = (a: SpaceMeta, b: SpaceMeta) => getSeg(a, b).cost;
 
-  const twoOpt = (route: RouteStop[]): RouteStop[] => {
-    if (route.length <= 3) return route;
-    const arr = [...route];
-    let improved = true;
-    let guard = 0;
+  const ADJACENT_KEEP_M = 5.5;
 
-    while (improved && guard < 40) {
-      improved = false;
-      guard++;
-      for (let i = 1; i < arr.length - 1; i++) {
-        for (let j = i + 1; j < arr.length; j++) {
-          const a = arr[i - 1].meta;
-          const b = arr[i].meta;
-          const c = arr[j].meta;
-          const d = j + 1 < arr.length ? arr[j + 1].meta : null;
-
-          const currentCost = aisleCost(a, b) + (d ? aisleCost(c, d) : 0);
-          const swappedCost = aisleCost(a, c) + (d ? aisleCost(b, d) : 0);
-
-          if (swappedCost + 0.01 < currentCost) {
-            const reversed = arr.slice(i, j + 1).reverse();
-            arr.splice(i, j - i + 1, ...reversed);
-            improved = true;
-          }
-        }
-      }
-    }
-    return arr;
-  };
-
+  // Pure real-aisle nearest-neighbor order inside a hall:
+  // Always sweeps adjacent booths and nearby islands naturally without jarring long-distance 2-opt jumps.
   const solveHallLeg = (start: RouteStop, pool: RouteStop[]): RouteStop[] => {
     const ordered: RouteStop[] = [start];
     const remaining = [...pool];
@@ -674,7 +648,7 @@ export function buildWest1Route(
       }
       ordered.push(remaining.splice(bestIdx, 1)[0]);
     }
-    return twoOpt(ordered);
+    return ordered;
   };
 
   let originIdx = candidates.findIndex((s) => s.circle.id === originCircleId);
@@ -710,8 +684,12 @@ export function buildWest1Route(
     const pri = stops.filter((s) => s.circle.priority);
     const remainingNorm = stops.filter((s) => !s.circle.priority);
 
-    // Helper: pick up normal stops right next to a priority stop (within ~18m real aisle walk)
-    const pickupNearbyNorm = (center: RouteStop, current: RouteStop): { picked: RouteStop[]; last: RouteStop } => {
+    // Helper: pick up normal stops within maxDistM real aisle walk of center
+    const pickupNearbyNorm = (
+      center: RouteStop,
+      current: RouteStop,
+      maxDistM: number
+    ): { picked: RouteStop[]; last: RouteStop } => {
       const picked: RouteStop[] = [];
       let cur = current;
       while (remainingNorm.length > 0) {
@@ -719,7 +697,7 @@ export function buildWest1Route(
         let bestDist = Infinity;
         for (let i = 0; i < remainingNorm.length; i++) {
           const distFromCenter = getSeg(center.meta, remainingNorm[i].meta).realDist;
-          if (distFromCenter <= NEARBY_PICKUP_DIST_M) {
+          if (distFromCenter <= maxDistM) {
             const distFromCur = getSeg(cur.meta, remainingNorm[i].meta).realDist;
             if (distFromCur < bestDist) {
               bestDist = distFromCur;
@@ -738,9 +716,10 @@ export function buildWest1Route(
     const result: RouteStop[] = [];
     let current = anchor;
 
-    // If anchor itself is a priority stop in this hall, grab nearby normal favorites right around it first
-    if (anchor.circle.priority && remainingNorm.length > 0) {
-      const { picked, last } = pickupNearbyNorm(anchor, current);
+    // Right around anchor: if priority, pick up within 18m; even if non-priority, always collect next-door neighbors (<=5.5m) first
+    if (remainingNorm.length > 0) {
+      const radius = anchor.circle.priority ? NEARBY_PICKUP_DIST_M : ADJACENT_KEEP_M;
+      const { picked, last } = pickupNearbyNorm(anchor, current, radius);
       result.push(...picked);
       current = last;
     }
@@ -752,7 +731,7 @@ export function buildWest1Route(
         result.push(p);
         current = p;
         if (remainingNorm.length > 0) {
-          const { picked, last } = pickupNearbyNorm(p, current);
+          const { picked, last } = pickupNearbyNorm(p, current, NEARBY_PICKUP_DIST_M);
           result.push(...picked);
           current = last;
         }

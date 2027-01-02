@@ -1955,8 +1955,8 @@ export function ComiketMap() {
                     まず★とすぐ近く（徒歩約18m以内）のお気に入りを回収してから次へ進みます。
                   </div>
                   <div>
-                    <span className="font-bold">② 全体の総距離を優先：</span>
-                    残りの席はホール全体の合計移動距離が短くなる順で組むため、手前を後回しにして奥から折り返す場合があります。
+                    <span className="font-bold">② 近い順に素直に巡回：</span>
+                    残りの席は実通路の距離で一番近い席から順に回るため、隣同士や同じ島の席をまとめて回収できます。
                   </div>
                   <div>
                     <span className="font-bold">③ 起点の変更：</span>
