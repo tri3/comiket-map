@@ -6,6 +6,7 @@ import {
   ExternalLink,
   MapPin,
   MessageSquarePlus,
+  RotateCcw,
   Star,
   Trash2,
   Upload,
@@ -23,6 +24,7 @@ export function ListDrawer() {
   const loadedSource = useMapStore((s) => s.loadedSource);
   const dayFilter = useMapStore((s) => s.dayFilter);
   const toggleVisited = useMapStore((s) => s.toggleVisited);
+  const clearAllVisited = useMapStore((s) => s.clearAllVisited);
   const togglePriority = useMapStore((s) => s.togglePriority);
   const selectCircleAndFocus = useMapStore((s) => s.selectCircleAndFocus);
   const importPayload = useMapStore((s) => s.importPayload);
@@ -31,9 +33,14 @@ export function ListDrawer() {
 
   const [onlyMapped, setOnlyMapped] = useState(true);
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [confirmClearVisited, setConfirmClearVisited] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!showListDrawer) return null;
+
+  const visitedInScopeCount = circles.filter(
+    (c) => c.visited && (dayFilter === 'all' || c.day === dayFilter)
+  ).length;
 
   const visibleCircles = circles.filter((c) => {
     if (dayFilter !== 'all' && c.day !== dayFilter) return false;
@@ -102,7 +109,7 @@ export function ListDrawer() {
           <div className="min-w-0 flex-1">
             <h2 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
               お気に入りリスト ({visibleCircles.length}件){' '}
-              <span className="text-[10px] font-normal text-slate-500">v1.15.9 (待機列/コスプレ: C109 2027-01-01)</span>
+              <span className="text-[10px] font-normal text-slate-500">v1.15.10 (待機列/コスプレ: C109 2027-01-01)</span>
             </h2>
             <p className="text-[11px] text-slate-400 truncate">
               {loadedSource ? `端末保存: ${loadedSource}` : '未読込（JSONを端末に取り込んで使用）'}
@@ -140,7 +147,62 @@ export function ListDrawer() {
             >
               全ホール ({circles.length})
             </button>
+
+            {visitedInScopeCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearVisited(true)}
+                className={`ml-auto px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 active:scale-95 ${
+                  isLight
+                    ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
+                    : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
+                }`}
+                title="表示中日程の訪問済みチェックをすべて解除"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>訪問済みをすべて解除 ({visitedInScopeCount})</span>
+              </button>
+            )}
           </div>
+
+          {confirmClearVisited && visitedInScopeCount > 0 && (
+            <div
+              className={`rounded-lg border p-2.5 text-xs flex items-center justify-between gap-2 ${
+                isLight
+                  ? 'bg-amber-50 border-amber-300 text-slate-800'
+                  : 'bg-slate-800/90 border-amber-500/50 text-slate-100'
+              }`}
+            >
+              <span className="font-semibold">
+                訪問済み {visitedInScopeCount}件 をすべて未訪問に戻しますか？
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearVisited(false)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold active:scale-95 ${
+                    isLight
+                      ? 'bg-white border-slate-300 text-slate-700'
+                      : 'bg-slate-900 border-slate-600 text-slate-300'
+                  }`}
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const count = visitedInScopeCount;
+                    clearAllVisited(dayFilter);
+                    setConfirmClearVisited(false);
+                    setImportMessage(`訪問済み（${count}件）をすべて解除しました`);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#d95f02] hover:bg-[#b84f00] text-white text-[11px] font-bold active:scale-95"
+                >
+                  すべて解除
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-1.5">
             <input

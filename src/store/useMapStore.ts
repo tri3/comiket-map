@@ -59,6 +59,7 @@ interface MapStoreState {
   removeCircle: (circleId: number) => void;
   clearCircles: () => void;
   toggleVisited: (circleId: number) => void;
+  clearAllVisited: (day?: DayFilter) => void;
   togglePriority: (circleId: number) => void;
   setDayFilter: (day: DayFilter) => void;
   setSearchQuery: (q: string) => void;
@@ -298,6 +299,20 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   toggleVisited: (circleId) => {
     const next = get().circles.map((c) =>
       c.id === circleId ? { ...c, visited: !c.visited } : c
+    );
+    const payload: FavoritesPayload = {
+      circles: next,
+      count: next.length,
+      exportedAt: new Date().toISOString(),
+      source: get().loadedSource,
+    };
+    localStorage.setItem(STORAGE_KEY_CIRCLES, JSON.stringify(payload));
+    set({ circles: next });
+  },
+
+  clearAllVisited: (day = 'all') => {
+    const next = get().circles.map((c) =>
+      day === 'all' || c.day === day ? { ...c, visited: false } : c
     );
     const payload: FavoritesPayload = {
       circles: next,
