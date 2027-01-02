@@ -99,6 +99,7 @@ export function ComiketMap() {
   const [dontAskRouteClearAgain, setDontAskRouteClearAgain] = useState(false);
   const [rightMenuCollapsed, setRightMenuCollapsed] = useState(false);
   const [leftMenuCollapsed, setLeftMenuCollapsed] = useState(false);
+  const [showRouteHelp, setShowRouteHelp] = useState(false);
   const hasLeftMenu = showRoute || showQueues || showCosplay;
 
   // Auto-tuck side menus when entering Destination Mode so text stays uncluttered,
@@ -1911,8 +1912,54 @@ export function ComiketMap() {
               </div>
             )}
 
-            <div className={`text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
-              ※棟間の一方通行・規制は時間で変動（現地誘導優先）
+            <div className="pt-1 border-t border-slate-300/60 dark:border-slate-700/60 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setShowRouteHelp((v) => !v)}
+                className={`w-full min-h-[34px] px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-[#1b365d] hover:bg-slate-100'
+                    : 'bg-slate-800 border-slate-600 text-sky-200 hover:bg-slate-700'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>{showRouteHelp ? 'ルートの決め方を閉じる' : 'ルートの決め方を見る'}</span>
+              </button>
+
+              {showRouteHelp && (
+                <div
+                  className={`p-2 rounded-lg border text-[10px] leading-relaxed space-y-1 ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-200 text-slate-700'
+                      : 'bg-slate-950/70 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <div>
+                    <span className="font-bold">① 最優先(★)＋近傍回収：</span>
+                    まず★とすぐ近く（徒歩約18m以内）のお気に入りを回収してから次へ進みます。
+                  </div>
+                  <div>
+                    <span className="font-bold">② 全体の総距離を優先：</span>
+                    残りの席はホール全体の合計移動距離が短くなる順で組むため、手前を後回しにして奥から折り返す場合があります。
+                  </div>
+                  <div>
+                    <span className="font-bold">③ 起点の変更：</span>
+                    好きな席をタップ→「起点に設定」で出発点を変えられます。
+                  </div>
+                  <div>
+                    <span className="font-bold">④ 棟間の一方通行：</span>
+                    C109 1日目の実績をもとに方向別ルート（西→東は外回り、東→西・南は2F連絡ブリッジ等）で引いています。
+                  </div>
+                  <div>
+                    <span className="font-bold">⑤ 線の色：</span>
+                    青＝訪問済み区間、赤＝これから向かう区間です。
+                  </div>
+                </div>
+              )}
+
+              <div className={`text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
+                ※棟間の一方通行・規制は時間で変動（現地誘導優先）
+              </div>
             </div>
           </div>
         )}
