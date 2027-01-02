@@ -1352,7 +1352,7 @@ export function ComiketMap() {
         className="fixed right-0 z-30 flex items-center pointer-events-none"
         style={{
           top: showDestinationMode
-            ? 'calc(env(safe-area-inset-top, 0px) + 188px)'
+            ? 'calc(env(safe-area-inset-top, 0px) + 232px)'
             : 'calc(env(safe-area-inset-top, 0px) + 104px)',
         }}
       >
@@ -1384,7 +1384,7 @@ export function ComiketMap() {
         <div
           className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-y-auto overflow-x-hidden ${
             showDestinationMode
-              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-280px)]'
+              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-365px)]'
               : 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-130px)]'
           } ${
             rightMenuCollapsed
@@ -1645,14 +1645,14 @@ export function ComiketMap() {
         className="fixed left-0 z-20 flex items-center pointer-events-none"
         style={{
           top: showDestinationMode
-            ? 'calc(env(safe-area-inset-top, 0px) + 188px)'
+            ? 'calc(env(safe-area-inset-top, 0px) + 232px)'
             : 'calc(env(safe-area-inset-top, 0px) + 104px)',
         }}
       >
         <div
           className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-y-auto overflow-x-hidden ${
             showDestinationMode
-              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-280px)]'
+              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-365px)]'
               : 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)]'
           } ${
             leftMenuCollapsed
