@@ -10,10 +10,17 @@ export interface RouteStop {
   meta: SpaceMeta;
 }
 
+export interface RouteSegment {
+  pathLngLat: [number, number][];
+  status: 'visited' | 'upcoming';
+}
+
 export interface RouteResult {
   stops: RouteStop[];
   /** Full non-clipping aisle polyline in [lng, lat] coordinates */
   pathLngLat: [number, number][];
+  /** Per-leg polylines tagged as visited (blue) or upcoming (red) */
+  segments: RouteSegment[];
   totalDistanceM: number;
   estimatedMinutes: number;
   hallOrder: string[];
@@ -606,7 +613,7 @@ export function buildWest1Route(
   }
 
   if (candidates.length === 0) {
-    return { stops: [], pathLngLat: [], totalDistanceM: 0, estimatedMinutes: 0, hallOrder: [] };
+    return { stops: [], pathLngLat: [], segments: [], totalDistanceM: 0, estimatedMinutes: 0, hallOrder: [] };
   }
 
   const segCache = new Map<string, PathSegment>();
@@ -733,18 +740,32 @@ export function buildWest1Route(
     finalRoute.push(...solveGroupWithPriority(lastStop, nextStops));
   }
 
-  // Stitch full aisle-following polyline & sum true walking distance
+  // Stitch full aisle-following polyline & per-leg visited/upcoming segments
   let totalRealDist = 0;
   const fullLocalPoints: [number, number][] = [];
+  const segments: RouteSegment[] = [];
 
   for (let i = 1; i < finalRoute.length; i++) {
     const seg = getSeg(finalRoute[i - 1].meta, finalRoute[i].meta);
     totalRealDist += seg.realDist;
+    const segLocal: [number, number][] = [];
     for (const pt of seg.points) {
+      const prevSegPt = segLocal[segLocal.length - 1];
+      if (!prevSegPt || Math.hypot(prevSegPt[0] - pt[0], prevSegPt[1] - pt[1]) > 0.05) {
+        segLocal.push(pt);
+      }
       const prevPt = fullLocalPoints[fullLocalPoints.length - 1];
       if (!prevPt || Math.hypot(prevPt[0] - pt[0], prevPt[1] - pt[1]) > 0.05) {
         fullLocalPoints.push(pt);
       }
+    }
+    if (segLocal.length >= 2) {
+      const status: 'visited' | 'upcoming' =
+        finalRoute[i - 1].circle.visited && finalRoute[i].circle.visited ? 'visited' : 'upcoming';
+      segments.push({
+        pathLngLat: segLocal.map(([x, y]) => localToLngLat(x, y, calibration)),
+        status,
+      });
     }
   }
 
@@ -758,6 +779,7 @@ export function buildWest1Route(
   return {
     stops: finalRoute,
     pathLngLat,
+    segments,
     totalDistanceM: realMeters,
     estimatedMinutes,
     hallOrder,

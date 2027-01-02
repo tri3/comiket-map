@@ -289,7 +289,7 @@ export function ComiketMap() {
           ? [
               {
                 type: 'Feature',
-                properties: {},
+                properties: { status: 'upcoming' },
                 geometry: { type: 'LineString', coordinates: coords },
               },
             ]
@@ -299,12 +299,12 @@ export function ComiketMap() {
           ? [
               {
                 type: 'Feature',
-                properties: { order: '1', isOrigin: true, spaceKey: '' },
+                properties: { order: '1', isOrigin: true, isVisited: false, spaceKey: '' },
                 geometry: { type: 'Point', coordinates: hallTransferResult.fromLngLat },
               },
               {
                 type: 'Feature',
-                properties: { order: '2', isOrigin: false, spaceKey: '' },
+                properties: { order: '2', isOrigin: false, isVisited: false, spaceKey: '' },
                 geometry: { type: 'Point', coordinates: hallTransferResult.toLngLat },
               },
             ]
@@ -322,23 +322,20 @@ export function ComiketMap() {
       };
     }
 
-    const coords = routeResult.pathLngLat;
-    const lineFeatures: Feature<LineString>[] =
-      coords.length >= 2
-        ? [
-            {
-              type: 'Feature',
-              properties: {},
-              geometry: { type: 'LineString', coordinates: coords },
-            },
-          ]
-        : [];
+    const lineFeatures: Feature<LineString>[] = routeResult.segments
+      .filter((seg) => seg.pathLngLat.length >= 2)
+      .map((seg) => ({
+        type: 'Feature',
+        properties: { status: seg.status },
+        geometry: { type: 'LineString', coordinates: seg.pathLngLat },
+      }));
 
     const stopFeatures: Feature<Point>[] = routeResult.stops.map((s, idx) => ({
       type: 'Feature',
       properties: {
         order: String(idx + 1),
         isOrigin: idx === 0,
+        isVisited: Boolean(s.circle.visited),
         spaceKey: s.meta.spaceKey,
       },
       geometry: {
@@ -611,9 +608,24 @@ export function ComiketMap() {
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#38bdf8',
-          'line-width': 3.5,
-          'line-opacity': 0.9,
+          'line-color': [
+            'case',
+            ['==', ['get', 'status'], 'visited'],
+            isLight ? '#2563eb' : '#38bdf8',
+            isLight ? '#dc2626' : '#f87171',
+          ],
+          'line-width': [
+            'case',
+            ['==', ['get', 'status'], 'visited'],
+            3.2,
+            3.8,
+          ],
+          'line-opacity': [
+            'case',
+            ['==', ['get', 'status'], 'visited'],
+            0.78,
+            0.94,
+          ],
           'line-dasharray': [1.5, 1.2],
         },
       });
@@ -700,7 +712,14 @@ export function ComiketMap() {
         source: 'route-stops',
         paint: {
           'circle-radius': 9,
-          'circle-color': ['case', ['boolean', ['get', 'isOrigin'], false], '#10b981', '#0284c7'],
+          'circle-color': [
+            'case',
+            ['boolean', ['get', 'isVisited'], false],
+            '#2563eb',
+            ['boolean', ['get', 'isOrigin'], false],
+            '#10b981',
+            '#dc2626',
+          ],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#ffffff',
           'circle-translate': [11, -11],
@@ -1838,6 +1857,16 @@ export function ComiketMap() {
                 </div>
                 <div className={`${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
+                </div>
+                <div className="flex items-center gap-2.5 text-[10px] font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    <span className={`inline-block w-3 h-1 rounded-full ${isLight ? 'bg-[#2563eb]' : 'bg-[#38bdf8]'}`} />
+                    <span className={isLight ? 'text-blue-700' : 'text-sky-300'}>辿った区間</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className={`inline-block w-3 h-1 rounded-full ${isLight ? 'bg-[#dc2626]' : 'bg-[#f87171]'}`} />
+                    <span className={isLight ? 'text-red-700' : 'text-rose-300'}>向かう区間</span>
+                  </span>
                 </div>
                 {routeResult.hallOrder.some((h) => h.startsWith('南')) &&
                   routeResult.hallOrder.some((h) => h.startsWith('東')) && (
