@@ -58,6 +58,8 @@ export function ComiketMap() {
   const activeQueueMode = useMapStore((s) => s.activeQueueMode);
   const showCosplay = useMapStore((s) => s.showCosplay);
   const priorityFirstRoute = useMapStore((s) => s.priorityFirstRoute);
+  const southToEastMode = useMapStore((s) => s.southToEastMode);
+  const setSouthToEastMode = useMapStore((s) => s.setSouthToEastMode);
   const basemapMode = useMapStore((s) => s.basemapMode);
   const orientationMode = useMapStore((s) => s.orientationMode);
   const theme = useMapStore((s) => s.theme);
@@ -148,8 +150,9 @@ export function ComiketMap() {
     return buildWest1Route(filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, {
       includeVisited: showVisited,
       priorityFirst: priorityFirstRoute,
+      southToEastMode,
     });
-  }, [showRoute, filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, showVisited, priorityFirstRoute]);
+  }, [showRoute, filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, showVisited, priorityFirstRoute, southToEastMode]);
 
   // Enrich spaces GeoJSON with favorite/priority/visited/selected/origin properties
   const enrichedSpacesGeo = useMemo(() => {
@@ -1550,6 +1553,42 @@ export function ComiketMap() {
           <div className={`mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
             約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
           </div>
+          {routeResult.hallOrder.some((h) => h.startsWith('南')) &&
+            routeResult.hallOrder.some((h) => h.startsWith('東')) && (
+              <div className="mt-1.5 pt-1.5 border-t border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1.5">
+                <span className={`text-[10px] font-bold shrink-0 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                  南→東:
+                </span>
+                <div className="flex-1 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSouthToEastMode('bridge')}
+                    className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                      southToEastMode === 'bridge'
+                        ? 'bg-sky-600 border-sky-600 text-white'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-700'
+                          : 'bg-slate-800 border-slate-600 text-slate-300'
+                    }`}
+                  >
+                    2Fブリッジ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSouthToEastMode('outdoor')}
+                    className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                      southToEastMode === 'outdoor'
+                        ? 'bg-sky-600 border-sky-600 text-white'
+                        : isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-700'
+                          : 'bg-slate-800 border-slate-600 text-slate-300'
+                    }`}
+                  >
+                    西側外周
+                  </button>
+                </div>
+              </div>
+            )}
           <div className={`mt-0.5 text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
             ※棟間の一方通行・規制は時間で変動（現地誘導優先）
           </div>

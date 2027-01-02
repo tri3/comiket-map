@@ -19,6 +19,8 @@ export interface RouteResult {
   hallOrder: string[];
 }
 
+export type SouthToEastMode = 'bridge' | 'outdoor';
+
 export const SUPPORTED_HALLS = new Set(['西1', '西2', '南1', '南2', '東1', '東2', '東3', '東7']);
 
 // =========================================================================
@@ -45,7 +47,7 @@ interface GraphNode {
 
 interface AisleGraph {
   nodes: GraphNode[];
-  adj: { to: number; w: number; realDist: number }[][];
+  adj: { to: number; w: number; realDist: number; tag?: 's2e-bridge' | 's2e-outdoor' }[][];
 }
 
 function buildUnifiedAisleGraph(): AisleGraph {
@@ -168,7 +170,7 @@ function buildUnifiedAisleGraph(): AisleGraph {
   const east8AEntry = getOrAdd(-438, -2);
   const east8Thru = getOrAdd(-458, -38);
 
-  const adj: { to: number; w: number; realDist: number }[][] = Array.from(
+  const adj: { to: number; w: number; realDist: number; tag?: 's2e-bridge' | 's2e-outdoor' }[][] = Array.from(
     { length: nodes.length },
     () => []
   );
@@ -182,11 +184,16 @@ function buildUnifiedAisleGraph(): AisleGraph {
     adj[b].push({ to: a, w, realDist });
   };
 
-  const addDirectedEdge = (from: number, to: number, penalty = 0) => {
+  const addDirectedEdge = (
+    from: number,
+    to: number,
+    penalty = 0,
+    tag?: 's2e-bridge' | 's2e-outdoor'
+  ) => {
     const na = nodes[from];
     const nb = nodes[to];
     const realDist = Math.hypot(na.x - nb.x, na.y - nb.y);
-    adj[from].push({ to, w: realDist + penalty, realDist });
+    adj[from].push({ to, w: realDist + penalty, realDist, tag });
   };
 
   // West 1 edges
@@ -312,8 +319,8 @@ function buildUnifiedAisleGraph(): AisleGraph {
   addDirectedEdge(atriumCenter, w2AtriumEntry);
 
   // Route ⑩ (DIRECTED: South -> East ONLY — South 2 -> 2F outer walkway -> below Eatit -> Pronto corner -> 連絡ブリッジ -> 赤玉 -> Galleria)
-  addDirectedEdge(concourseS2, s2Outer2F, INTER_BUILDING_PENALTY_M);
-  addDirectedEdge(concourseS1, s2Outer2F, INTER_BUILDING_PENALTY_M + 15);
+  addDirectedEdge(concourseS2, s2Outer2F, INTER_BUILDING_PENALTY_M, 's2e-bridge');
+  addDirectedEdge(concourseS1, s2Outer2F, INTER_BUILDING_PENALTY_M + 15, 's2e-bridge');
   addDirectedEdge(s2Outer2F, w2Outer2F);
   addDirectedEdge(w2Outer2F, concourseEastBend);
   addDirectedEdge(concourseEastBend, concourseMid);
@@ -333,7 +340,7 @@ function buildUnifiedAisleGraph(): AisleGraph {
   addEdge(alleyW1Corner, w1SidewalkMe3031);
   addEdge(w1ExitMe3031, w1SidewalkMe3031);
   addEdge(w1SidewalkMe3031, w1InnerSidewalk);
-  addDirectedEdge(w1InnerSidewalk, prayerRoom);
+  addDirectedEdge(w1InnerSidewalk, prayerRoom, 0, 's2e-outdoor');
 
   // East 7 internal orthogonal aisle grid
   for (let vi = 0; vi < E7_V_AISLES_X.length; vi++) {
@@ -412,7 +419,11 @@ function attachPointToAisleNodes(
   return links;
 }
 
-function shortestAislePath(a: SpaceMeta, b: SpaceMeta): PathSegment {
+function shortestAislePath(
+  a: SpaceMeta,
+  b: SpaceMeta,
+  southToEastMode: SouthToEastMode = 'bridge'
+): PathSegment {
   const EPS = 0.35;
   const ax = a.accessX;
   const ay = a.accessY;
@@ -488,7 +499,10 @@ function shortestAislePath(a: SpaceMeta, b: SpaceMeta): PathSegment {
         }
       }
     } else if (u < baseCount) {
+      const isSouthToEast = a.hallKey.startsWith('南') && b.hallKey.startsWith('東');
       for (const edge of UNIFIED_GRAPH.adj[u]) {
+        if (southToEastMode === 'outdoor' && edge.tag === 's2e-bridge') continue;
+        if (southToEastMode === 'bridge' && isSouthToEast && edge.tag === 's2e-outdoor') continue;
         if (dist[u] + edge.w < dist[edge.to]) {
           dist[edge.to] = dist[u] + edge.w;
           realD[edge.to] = realD[u] + edge.realDist;
@@ -552,8 +566,9 @@ export function buildWest1Route(
   spaceIndex: Map<string, SpaceMeta>,
   calibration: HallCalibration,
   originCircleId: number | null,
-  options: { includeVisited: boolean; priorityFirst: boolean }
+  options: { includeVisited: boolean; priorityFirst: boolean; southToEastMode?: SouthToEastMode }
 ): RouteResult {
+  const southToEastMode: SouthToEastMode = options.southToEastMode ?? 'bridge';
   const candidates: RouteStop[] = [];
 
   for (const circle of circles) {
@@ -576,7 +591,7 @@ export function buildWest1Route(
     const key = `${a.spaceKey}->${b.spaceKey}`;
     const hit = segCache.get(key);
     if (hit) return hit;
-    const computed = shortestAislePath(a, b);
+    const computed = shortestAislePath(a, b, southToEastMode);
     segCache.set(key, computed);
     return computed;
   };

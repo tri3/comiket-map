@@ -2,12 +2,14 @@ import { create } from 'zustand';
 import type { FavoriteCircle, FavoritesPayload, HallCalibration } from '../types';
 import { DEFAULT_WEST1_CALIBRATION } from '../lib/west1Geometry';
 import type { QueueCategoryId } from '../data/queues/c109';
+import type { SouthToEastMode } from '../lib/routeOptimizer';
 
 const STORAGE_KEY_CIRCLES = 'comiket-map:circles:v1';
 const STORAGE_KEY_CALIBRATION = 'comiket-map:west1-cal:v3';
 const STORAGE_KEY_ORIGIN = 'comiket-map:origin-circle-id:v1';
 const STORAGE_KEY_ORIENTATION = 'comiket-map:orientation:v1';
 const STORAGE_KEY_THEME = 'comiket-map:theme:v1';
+const STORAGE_KEY_SOUTH_TO_EAST = 'comiket-map:south-to-east-mode:v1';
 
 export type DayFilter = 'all' | 2 | 3;
 export type BasemapMode = 'osm' | 'offline';
@@ -27,6 +29,7 @@ interface MapStoreState {
   showCosplay: boolean;
   selectedCosplayId: string | null;
   priorityFirstRoute: boolean;
+  southToEastMode: SouthToEastMode;
   basemapMode: BasemapMode;
   orientationMode: OrientationMode;
   theme: ThemeMode;
@@ -62,6 +65,7 @@ interface MapStoreState {
   setShowCosplay: (v: boolean) => void;
   setSelectedCosplayId: (id: string | null) => void;
   setPriorityFirstRoute: (v: boolean) => void;
+  setSouthToEastMode: (mode: SouthToEastMode) => void;
   setBasemapMode: (m: BasemapMode) => void;
   toggleOrientationMode: () => void;
   toggleTheme: () => void;
@@ -133,6 +137,16 @@ function loadSavedTheme(): ThemeMode {
   return 'light';
 }
 
+function loadSavedSouthToEastMode(): SouthToEastMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SOUTH_TO_EAST);
+    if (raw === 'bridge' || raw === 'outdoor') return raw;
+  } catch {
+    // ignore
+  }
+  return 'bridge';
+}
+
 export const useMapStore = create<MapStoreState>((set, get) => ({
   circles: [],
   loadedSource: '',
@@ -146,6 +160,7 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   showCosplay: false,
   selectedCosplayId: null,
   priorityFirstRoute: true,
+  southToEastMode: loadSavedSouthToEastMode(),
   basemapMode: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'osm',
   orientationMode: loadSavedOrientation(),
   theme: loadSavedTheme(),
@@ -324,6 +339,14 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
       selectedCircleId: selectedCosplayId ? null : state.selectedCircleId,
     })),
   setPriorityFirstRoute: (priorityFirstRoute) => set({ priorityFirstRoute }),
+  setSouthToEastMode: (southToEastMode) => {
+    try {
+      localStorage.setItem(STORAGE_KEY_SOUTH_TO_EAST, southToEastMode);
+    } catch {
+      // ignore
+    }
+    set({ southToEastMode });
+  },
   setBasemapMode: (basemapMode) => set({ basemapMode }),
   toggleOrientationMode: () => {
     const cur = get().orientationMode;
