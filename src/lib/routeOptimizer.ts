@@ -699,18 +699,72 @@ export function buildWest1Route(
   const finalRoute: RouteStop[] = [origin];
   const hallOrder: string[] = [origin.meta.hallKey];
 
+  const NEARBY_PICKUP_DIST_M = 18;
+
   const solveGroupWithPriority = (anchor: RouteStop, stops: RouteStop[]): RouteStop[] => {
     if (stops.length === 0) return [];
-    if (options.priorityFirst) {
-      const pri = stops.filter((s) => s.circle.priority);
-      const norm = stops.filter((s) => !s.circle.priority);
-      if (pri.length > 0 && norm.length > 0) {
-        const leg1 = solveHallLeg(anchor, pri);
-        const leg2 = solveHallLeg(leg1[leg1.length - 1], norm);
-        return [...leg1.slice(1), ...leg2.slice(1)];
+    if (!options.priorityFirst) {
+      return solveHallLeg(anchor, stops).slice(1);
+    }
+
+    const pri = stops.filter((s) => s.circle.priority);
+    const remainingNorm = stops.filter((s) => !s.circle.priority);
+
+    // Helper: pick up normal stops right next to a priority stop (within ~18m real aisle walk)
+    const pickupNearbyNorm = (center: RouteStop, current: RouteStop): { picked: RouteStop[]; last: RouteStop } => {
+      const picked: RouteStop[] = [];
+      let cur = current;
+      while (remainingNorm.length > 0) {
+        let bestIdx = -1;
+        let bestDist = Infinity;
+        for (let i = 0; i < remainingNorm.length; i++) {
+          const distFromCenter = getSeg(center.meta, remainingNorm[i].meta).realDist;
+          if (distFromCenter <= NEARBY_PICKUP_DIST_M) {
+            const distFromCur = getSeg(cur.meta, remainingNorm[i].meta).realDist;
+            if (distFromCur < bestDist) {
+              bestDist = distFromCur;
+              bestIdx = i;
+            }
+          }
+        }
+        if (bestIdx === -1) break;
+        const next = remainingNorm.splice(bestIdx, 1)[0];
+        picked.push(next);
+        cur = next;
+      }
+      return { picked, last: cur };
+    };
+
+    const result: RouteStop[] = [];
+    let current = anchor;
+
+    // If anchor itself is a priority stop in this hall, grab nearby normal favorites right around it first
+    if (anchor.circle.priority && remainingNorm.length > 0) {
+      const { picked, last } = pickupNearbyNorm(anchor, current);
+      result.push(...picked);
+      current = last;
+    }
+
+    // Visit remaining priority stops in this hall, picking up nearby normal stops around each
+    if (pri.length > 0) {
+      const orderedPri = solveHallLeg(current, pri).slice(1);
+      for (const p of orderedPri) {
+        result.push(p);
+        current = p;
+        if (remainingNorm.length > 0) {
+          const { picked, last } = pickupNearbyNorm(p, current);
+          result.push(...picked);
+          current = last;
+        }
       }
     }
-    return solveHallLeg(anchor, stops).slice(1);
+
+    // Then visit any remaining normal stops in this hall
+    if (remainingNorm.length > 0) {
+      result.push(...solveHallLeg(current, remainingNorm).slice(1));
+    }
+
+    return result;
   };
 
   // Finish origin hall first
