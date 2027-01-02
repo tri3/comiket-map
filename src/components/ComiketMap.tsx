@@ -13,6 +13,7 @@ import {
   type HallTransferKey,
 } from '../lib/routeOptimizer';
 import { preloadOfflineSprites, registerOfflineCanvasSprites } from '../lib/canvasSprites';
+import { buildOfflineStyle } from '../lib/offlineStyle';
 import { C109_QUEUE_DATASET, type QueueCategoryId } from '../data/queues/c109';
 import { C109_COSPLAY_DATASET } from '../data/cosplay/c109';
 import type { FavoriteCircle } from '../types';
@@ -20,31 +21,8 @@ import type { FavoriteCircle } from '../types';
 const OPENFREEMAP_LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 
-const OFFLINE_DARK_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  name: 'Comiket Offline Dark',
-  sources: {},
-  layers: [
-    {
-      id: 'background',
-      type: 'background',
-      paint: { 'background-color': '#0b1120' },
-    },
-  ],
-};
-
-const OFFLINE_LIGHT_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  name: 'Comiket Offline Light',
-  sources: {},
-  layers: [
-    {
-      id: 'background',
-      type: 'background',
-      paint: { 'background-color': '#f1f5f9' },
-    },
-  ],
-};
+const OFFLINE_DARK_STYLE = buildOfflineStyle('dark');
+const OFFLINE_LIGHT_STYLE = buildOfflineStyle('light');
 
 const HIT_RADIUS_PX = 22; // 44x44px minimum tap target
 const NEARBY_FAV_RADIUS_PX = 84;

@@ -61,6 +61,9 @@ export default defineConfig({
           if (id.includes('node_modules/maplibre-gl')) {
             return 'vendor-maplibre';
           }
+          if (id.includes('src/data/offlineBasemap.json')) {
+            return 'offline-basemap';
+          }
           if (
             id.includes('node_modules/react') ||
             id.includes('node_modules/zustand') ||
