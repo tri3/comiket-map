@@ -200,10 +200,10 @@ export function DestinationOverlay() {
                   <button
                     type="button"
                     onClick={handleSkip}
-                    className={`shrink-0 min-w-[52px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 ${
+                    className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
                       isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                        : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                        ? 'bg-[#1b365d] border-[#1b365d] text-white hover:bg-[#132847]'
+                        : 'bg-sky-700 border-sky-500 text-white hover:bg-sky-600'
                     }`}
                     title="この席を後回しにする"
                   >
@@ -216,10 +216,10 @@ export function DestinationOverlay() {
                   <button
                     type="button"
                     onClick={handleUndo}
-                    className={`shrink-0 min-w-[52px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 ${
+                    className={`shrink-0 min-w-[56px] min-h-[52px] px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 shadow active:scale-95 ${
                       isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                        : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                        ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
+                        : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
                     }`}
                     title="1つ前の到着を取り消す"
                   >
@@ -246,10 +246,10 @@ export function DestinationOverlay() {
                   <button
                     type="button"
                     onClick={handleUndo}
-                    className={`min-h-[44px] px-4 rounded-lg border text-xs font-bold flex items-center gap-1.5 active:scale-95 ${
+                    className={`min-h-[44px] px-4 rounded-lg border text-xs font-bold flex items-center gap-1.5 shadow active:scale-95 ${
                       isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-800'
-                        : 'bg-slate-800 border-slate-600 text-slate-100'
+                        ? 'bg-slate-600 border-slate-700 text-white hover:bg-slate-700'
+                        : 'bg-slate-700 border-slate-500 text-white hover:bg-slate-600'
                     }`}
                   >
                     <RotateCcw className="w-4 h-4" />

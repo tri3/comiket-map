@@ -97,6 +97,7 @@ export function ComiketMap() {
 
   const [showRouteClearConfirm, setShowRouteClearConfirm] = useState(false);
   const [dontAskRouteClearAgain, setDontAskRouteClearAgain] = useState(false);
+  const [rightMenuCollapsed, setRightMenuCollapsed] = useState(false);
 
   const handleRequestClearRoute = () => {
     try {
@@ -1333,12 +1334,44 @@ export function ComiketMap() {
         </div>
       </div>
 
-      {/* Right-side floating map controls (hidden in Destination Mode so text is the star) */}
+      {/* Right-side floating map controls with triangle collapse handle (hidden in Destination Mode) */}
       {!showDestinationMode && (
       <div
-        className="fixed right-3 z-20 flex flex-col gap-2"
+        className="fixed right-0 z-20 flex items-center pointer-events-none"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
       >
+        {/* Triangle tab to tuck/expand the right-side menu */}
+        <button
+          type="button"
+          onClick={() => setRightMenuCollapsed((v) => !v)}
+          aria-label={rightMenuCollapsed ? '右メニューを開く' : '右メニューを右端にたたむ'}
+          title={rightMenuCollapsed ? '右メニューを開く' : '右メニューを右端にたたむ'}
+          className="pointer-events-auto min-w-[44px] min-h-[52px] flex items-center justify-end pr-0 active:scale-95"
+        >
+          <span
+            className={`w-7 h-12 flex items-center justify-center rounded-l-lg border border-r-0 shadow-md backdrop-blur ${
+              isLight
+                ? 'bg-white/95 border-[#1b365d]/60 text-[#1b365d]'
+                : 'bg-slate-900/92 border-slate-600 text-slate-100'
+            }`}
+          >
+            <svg viewBox="0 0 12 18" className="w-3 h-4 fill-current" aria-hidden="true">
+              {rightMenuCollapsed ? (
+                <polygon points="10,1 2,9 10,17" />
+              ) : (
+                <polygon points="2,1 10,9 2,17" />
+              )}
+            </svg>
+          </span>
+        </button>
+
+        <div
+          className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-hidden ${
+            rightMenuCollapsed
+              ? 'max-w-0 opacity-0 pr-0 pointer-events-none'
+              : 'max-w-[140px] opacity-100 pl-1 pr-3 pointer-events-auto'
+          }`}
+        >
         <button
           type="button"
           onClick={toggleOrientationMode}
@@ -1575,6 +1608,7 @@ export function ComiketMap() {
             </>
           )}
         </button>
+        </div>
       </div>
       )}
 
