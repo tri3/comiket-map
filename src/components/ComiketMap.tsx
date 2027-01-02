@@ -73,6 +73,7 @@ export function ComiketMap() {
   const activeQueueMode = useMapStore((s) => s.activeQueueMode);
   const showCosplay = useMapStore((s) => s.showCosplay);
   const priorityFirstRoute = useMapStore((s) => s.priorityFirstRoute);
+  const setPriorityFirstRoute = useMapStore((s) => s.setPriorityFirstRoute);
   const southToEastMode = useMapStore((s) => s.southToEastMode);
   const setSouthToEastMode = useMapStore((s) => s.setSouthToEastMode);
   const basemapMode = useMapStore((s) => s.basemapMode);
@@ -1869,6 +1870,21 @@ export function ComiketMap() {
                     <span className={isLight ? 'text-red-700' : 'text-rose-300'}>向かう区間</span>
                   </span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPriorityFirstRoute(!priorityFirstRoute)}
+                  className={`w-full min-h-[32px] px-2 py-1 rounded text-[10px] font-bold border flex items-center justify-between gap-1 active:scale-95 ${
+                    priorityFirstRoute
+                      ? 'bg-[#d95f02] border-[#d95f02] text-white'
+                      : isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-700'
+                        : 'bg-slate-800 border-slate-600 text-slate-300'
+                  }`}
+                  title="最優先(★)を先に回るか、純粋な距離順で回るかを切替"
+                >
+                  <span>★ 最優先を先に移動</span>
+                  <span>{priorityFirstRoute ? 'ON' : 'OFF (距離順)'}</span>
+                </button>
                 {routeResult.hallOrder.some((h) => h.startsWith('南')) &&
                   routeResult.hallOrder.some((h) => h.startsWith('東')) && (
                     <div className="pt-1 border-t border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1.5">

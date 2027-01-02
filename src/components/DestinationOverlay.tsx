@@ -166,9 +166,9 @@ export function DestinationOverlay() {
                       {formatReadableSpace(currentStop.circle.space)}
                     </span>
                     {currentStop.circle.priority && (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded text-xs font-black bg-[#d95f02] text-white">
-                        <Star className="w-3.5 h-3.5 fill-white" />
-                        <span>最優先</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-black bg-[#d95f02] text-white">
+                        <Star className="w-3.5 h-3.5 fill-white shrink-0" />
+                        <span>{priorityFirstRoute ? '最優先のため先に移動' : '最優先'}</span>
                       </span>
                     )}
                   </div>
@@ -279,13 +279,17 @@ export function DestinationOverlay() {
             type="button"
             onClick={handleFocusNext}
             className={`pointer-events-auto w-full mx-auto max-w-lg min-h-[56px] rounded-xl border-2 px-4 py-2.5 shadow-xl flex items-center justify-between gap-3 text-left active:scale-[0.99] ${
-              isLight
-                ? 'bg-white/96 border-slate-300 text-slate-900'
-                : 'bg-slate-900/95 border-slate-600 text-slate-100'
+              nextStop.circle.priority && priorityFirstRoute
+                ? isLight
+                  ? 'bg-white/97 border-[#d95f02] text-slate-900'
+                  : 'bg-slate-900/96 border-amber-400 text-slate-100'
+                : isLight
+                  ? 'bg-white/96 border-slate-300 text-slate-900'
+                  : 'bg-slate-900/95 border-slate-600 text-slate-100'
             }`}
           >
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span
                   className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
                     isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
@@ -305,7 +309,10 @@ export function DestinationOverlay() {
                   {formatReadableSpace(nextStop.circle.space)}
                 </span>
                 {nextStop.circle.priority && (
-                  <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 shrink-0" />
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#d95f02] text-white shrink-0">
+                    <Star className="w-3 h-3 fill-white shrink-0" />
+                    <span>{priorityFirstRoute ? '最優先へ先に移動' : '最優先'}</span>
+                  </span>
                 )}
               </div>
               <div
