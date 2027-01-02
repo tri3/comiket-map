@@ -114,6 +114,18 @@ export function DestinationOverlay() {
     return { nextPriorityStop: priStop, nextSeatStop: nonPri[0] };
   }, [displayStops, currentStop]);
 
+  const calcApproxDistM = (from: (typeof displayStops)[number] | null, to: (typeof displayStops)[number] | null): number | null => {
+    if (!from || !to) return null;
+    const raw =
+      (Math.abs(to.meta.localX - from.meta.localX) +
+        Math.abs(to.meta.localY - from.meta.localY)) *
+      calibration.scale;
+    return Math.max(1, Math.round(raw));
+  };
+
+  const nextPriorityDistM = calcApproxDistM(currentStop, nextPriorityStop);
+  const nextSeatDistM = calcApproxDistM(currentStop, nextSeatStop);
+
   // Gently pan the background map to the current destination so map serves as location context
   useEffect(() => {
     if (!currentStop) return;
@@ -352,8 +364,19 @@ export function DestinationOverlay() {
                   >
                     {formatReadableSpace(nextPriorityStop.circle.space)}
                   </span>
+                  {nextPriorityDistM !== null && (
+                    <span
+                      className={`text-[11px] font-bold tabular-nums shrink-0 px-1.5 py-0.5 rounded ${
+                        isLight
+                          ? 'bg-orange-100 text-[#b84f00]'
+                          : 'bg-amber-950/80 text-amber-200 border border-amber-700/60'
+                      }`}
+                    >
+                      約{nextPriorityDistM}m
+                    </span>
+                  )}
                   <span
-                    className={`text-xs font-semibold truncate max-w-[130px] sm:max-w-[180px] ${
+                    className={`text-xs font-semibold truncate max-w-[110px] sm:max-w-[160px] ${
                       isLight ? 'text-slate-600' : 'text-slate-300'
                     }`}
                   >
@@ -383,8 +406,19 @@ export function DestinationOverlay() {
                   >
                     {formatReadableSpace(nextSeatStop.circle.space)}
                   </span>
+                  {nextSeatDistM !== null && (
+                    <span
+                      className={`text-[11px] font-bold tabular-nums shrink-0 px-1.5 py-0.5 rounded ${
+                        isLight
+                          ? 'bg-slate-100 text-[#1b365d]'
+                          : 'bg-slate-800 text-sky-200 border border-slate-600'
+                      }`}
+                    >
+                      約{nextSeatDistM}m
+                    </span>
+                  )}
                   <span
-                    className={`text-xs font-semibold truncate max-w-[130px] sm:max-w-[180px] ${
+                    className={`text-xs font-semibold truncate max-w-[110px] sm:max-w-[160px] ${
                       isLight ? 'text-slate-600' : 'text-slate-300'
                     }`}
                   >
