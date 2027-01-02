@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
-import { Camera, Compass, Info, Moon, Sun, Users, Wifi, WifiOff, Route as RouteIcon, X } from 'lucide-react';
+import { ArrowLeftRight, Camera, Compass, Info, Moon, Sun, Users, Wifi, WifiOff, Route as RouteIcon, X } from 'lucide-react';
 import { useMapStore } from '../store/useMapStore';
 import { generateWest1GeoData } from '../lib/west1Geometry';
 import { getCatalogColor, parseSpaceCode } from '../lib/spaceParser';
-import { buildWest1Route, SUPPORTED_HALLS } from '../lib/routeOptimizer';
+import {
+  buildHallTransferRoute,
+  buildWest1Route,
+  HALL_TRANSFER_LIST,
+  SUPPORTED_HALLS,
+  type HallTransferKey,
+} from '../lib/routeOptimizer';
 import { preloadOfflineSprites, registerOfflineCanvasSprites } from '../lib/canvasSprites';
 import { C109_QUEUE_DATASET, type QueueCategoryId } from '../data/queues/c109';
 import { C109_COSPLAY_DATASET } from '../data/cosplay/c109';
@@ -54,6 +60,13 @@ export function ComiketMap() {
   const dayFilter = useMapStore((s) => s.dayFilter);
   const showVisited = useMapStore((s) => s.showVisited);
   const showRoute = useMapStore((s) => s.showRoute);
+  const routeMode = useMapStore((s) => s.routeMode);
+  const setRouteMode = useMapStore((s) => s.setRouteMode);
+  const transferFromHall = useMapStore((s) => s.transferFromHall);
+  const transferToHall = useMapStore((s) => s.transferToHall);
+  const setTransferFromHall = useMapStore((s) => s.setTransferFromHall);
+  const setTransferToHall = useMapStore((s) => s.setTransferToHall);
+  const swapTransferHalls = useMapStore((s) => s.swapTransferHalls);
   const showQueues = useMapStore((s) => s.showQueues);
   const activeQueueMode = useMapStore((s) => s.activeQueueMode);
   const showCosplay = useMapStore((s) => s.showCosplay);
@@ -144,15 +157,27 @@ export function ComiketMap() {
     return map;
   }, [filteredCircles]);
 
-  // Compute route in West 1 when enabled
+  // Compute favorites patrol route when enabled
   const routeResult = useMemo(() => {
-    if (!showRoute) return null;
+    if (!showRoute || routeMode !== 'favorites') return null;
     return buildWest1Route(filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, {
       includeVisited: showVisited,
       priorityFirst: priorityFirstRoute,
       southToEastMode,
     });
-  }, [showRoute, filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, showVisited, priorityFirstRoute, southToEastMode]);
+  }, [showRoute, routeMode, filteredCircles, west1Geo.spaceIndex, calibration, originCircleId, showVisited, priorityFirstRoute, southToEastMode]);
+
+  // Compute hall-to-hall transfer route when enabled (works even with 0 favorites!)
+  const hallTransferResult = useMemo(() => {
+    if (!showRoute || routeMode !== 'hall-transfer') return null;
+    return buildHallTransferRoute(
+      transferFromHall,
+      transferToHall,
+      west1Geo.spaceIndex,
+      calibration,
+      southToEastMode
+    );
+  }, [showRoute, routeMode, transferFromHall, transferToHall, west1Geo.spaceIndex, calibration, southToEastMode]);
 
   // Enrich spaces GeoJSON with favorite/priority/visited/selected/origin properties
   const enrichedSpacesGeo = useMemo(() => {
@@ -235,11 +260,44 @@ export function ComiketMap() {
     return { type: 'FeatureCollection', features };
   }, [favBySpaceKey, west1Geo.spaceIndex, originCircleId, selectedSpaceKey]);
 
-  // Route line & numbered stops GeoJSON
+  // Route line & numbered stops GeoJSON (supports both favorites patrol and hall-to-hall transfer)
   const routeGeo = useMemo<{
     line: FeatureCollection<LineString>;
     stops: FeatureCollection<Point>;
   }>(() => {
+    if (routeMode === 'hall-transfer' && hallTransferResult) {
+      const coords = hallTransferResult.pathLngLat;
+      const lineFeatures: Feature<LineString>[] =
+        coords.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'LineString', coordinates: coords },
+              },
+            ]
+          : [];
+      const stopFeatures: Feature<Point>[] =
+        coords.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                properties: { order: '1', isOrigin: true, spaceKey: '' },
+                geometry: { type: 'Point', coordinates: hallTransferResult.fromLngLat },
+              },
+              {
+                type: 'Feature',
+                properties: { order: '2', isOrigin: false, spaceKey: '' },
+                geometry: { type: 'Point', coordinates: hallTransferResult.toLngLat },
+              },
+            ]
+          : [];
+      return {
+        line: { type: 'FeatureCollection', features: lineFeatures },
+        stops: { type: 'FeatureCollection', features: stopFeatures },
+      };
+    }
+
     if (!routeResult || routeResult.stops.length === 0) {
       return {
         line: { type: 'FeatureCollection', features: [] },
@@ -276,7 +334,7 @@ export function ComiketMap() {
       line: { type: 'FeatureCollection', features: lineFeatures },
       stops: { type: 'FeatureCollection', features: stopFeatures },
     };
-  }, [routeResult]);
+  }, [routeMode, hallTransferResult, routeResult]);
 
   // Filtered queue GeoJSON (empty when showQueues is OFF)
   const queueGeo = useMemo(() => {
@@ -1511,89 +1569,232 @@ export function ComiketMap() {
         className="fixed left-3 z-20 flex flex-col gap-2 max-w-[248px] max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)] overflow-y-auto pointer-events-none"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
       >
-        {/* Route summary pill when route is active */}
-        {showRoute && routeResult && routeResult.stops.length > 0 && (
+        {/* Route summary / hall-transfer card when route is active */}
+        {showRoute && (
           <div
-            className={`pointer-events-auto px-3 py-2 rounded-xl border text-xs shadow-lg backdrop-blur ${
+            className={`pointer-events-auto px-3 py-2 rounded-xl border text-xs shadow-lg backdrop-blur space-y-1.5 ${
               isLight
                 ? 'bg-white/95 border-sky-400 text-slate-900'
                 : 'bg-slate-900/92 border-sky-500/50 text-slate-100'
             }`}
           >
-          <div className="flex items-center justify-between gap-2">
-            <div className={`font-bold flex items-center gap-1 ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
-              <RouteIcon className="w-3.5 h-3.5" />
-              <span>巡回ルート ({routeResult.stops.length}件)</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleRequestClearRoute}
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 active:scale-95 ${
-                isLight
-                  ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
-                  : 'bg-rose-500/20 text-rose-200 border border-rose-400/50 hover:bg-rose-500/30'
-              }`}
-              title="ルートと起点設定を消去"
-            >
-              <X className="w-3 h-3" />
-              <span>消去</span>
-            </button>
-          </div>
-          {routeResult.hallOrder.length > 0 && (
-            <div className={`text-[11px] font-semibold mt-0.5 ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
-              順: {routeResult.hallOrder.join(' → ')}
-            </div>
-          )}
-          <div className={`mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-            起点:{' '}
-            <span className={`font-semibold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
-              {routeResult.stops[0].circle.name}
-            </span>
-          </div>
-          <div className={`mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-            約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
-          </div>
-          {routeResult.hallOrder.some((h) => h.startsWith('南')) &&
-            routeResult.hallOrder.some((h) => h.startsWith('東')) && (
-              <div className="mt-1.5 pt-1.5 border-t border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1.5">
-                <span className={`text-[10px] font-bold shrink-0 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                  南→東:
+            <div className="flex items-center justify-between gap-2">
+              <div className={`font-bold flex items-center gap-1 ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
+                <RouteIcon className="w-3.5 h-3.5" />
+                <span>
+                  {routeMode === 'hall-transfer'
+                    ? 'ホール間移動'
+                    : `巡回ルート (${routeResult?.stops.length ?? 0}件)`}
                 </span>
-                <div className="flex-1 grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSouthToEastMode('bridge')}
-                    className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
-                      southToEastMode === 'bridge'
-                        ? 'bg-sky-600 border-sky-600 text-white'
-                        : isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-700'
-                          : 'bg-slate-800 border-slate-600 text-slate-300'
+              </div>
+              <button
+                type="button"
+                onClick={handleRequestClearRoute}
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 active:scale-95 ${
+                  isLight
+                    ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
+                    : 'bg-rose-500/20 text-rose-200 border border-rose-400/50 hover:bg-rose-500/30'
+                }`}
+                title="ルートを閉じる"
+              >
+                <X className="w-3 h-3" />
+                <span>消去</span>
+              </button>
+            </div>
+
+            {/* 2-mode switcher: Favorites patrol vs Hall-to-Hall transfer */}
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => setRouteMode('favorites')}
+                className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                  routeMode === 'favorites'
+                    ? 'bg-sky-600 border-sky-600 text-white'
+                    : isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-700'
+                      : 'bg-slate-800 border-slate-600 text-slate-300'
+                }`}
+              >
+                お気に入り巡回
+              </button>
+              <button
+                type="button"
+                onClick={() => setRouteMode('hall-transfer')}
+                className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                  routeMode === 'hall-transfer'
+                    ? 'bg-sky-600 border-sky-600 text-white'
+                    : isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-700'
+                      : 'bg-slate-800 border-slate-600 text-slate-300'
+                }`}
+              >
+                ホール間移動
+              </button>
+            </div>
+
+            {routeMode === 'hall-transfer' ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1">
+                  <select
+                    aria-label="出発ホール"
+                    value={transferFromHall}
+                    onChange={(e) => setTransferFromHall(e.target.value as HallTransferKey)}
+                    className={`flex-1 min-h-[36px] px-1.5 py-1 rounded border text-xs font-bold ${
+                      isLight
+                        ? 'bg-white border-slate-300 text-slate-900'
+                        : 'bg-slate-800 border-slate-600 text-slate-100'
                     }`}
                   >
-                    2Fブリッジ
-                  </button>
+                    {HALL_TRANSFER_LIST.map((h) => (
+                      <option key={h} value={h}>
+                        発: {h}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
-                    onClick={() => setSouthToEastMode('outdoor')}
-                    className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
-                      southToEastMode === 'outdoor'
-                        ? 'bg-sky-600 border-sky-600 text-white'
-                        : isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-700'
-                          : 'bg-slate-800 border-slate-600 text-slate-300'
+                    onClick={swapTransferHalls}
+                    className={`min-w-[34px] min-h-[36px] rounded border flex items-center justify-center active:scale-95 ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                        : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                    }`}
+                    title="出発と到着を入れ替え"
+                    aria-label="出発と到着を入れ替え"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                  </button>
+                  <select
+                    aria-label="到着ホール"
+                    value={transferToHall}
+                    onChange={(e) => setTransferToHall(e.target.value as HallTransferKey)}
+                    className={`flex-1 min-h-[36px] px-1.5 py-1 rounded border text-xs font-bold ${
+                      isLight
+                        ? 'bg-white border-slate-300 text-slate-900'
+                        : 'bg-slate-800 border-slate-600 text-slate-100'
                     }`}
                   >
-                    西側外周
-                  </button>
+                    {HALL_TRANSFER_LIST.map((h) => (
+                      <option key={h} value={h}>
+                        着: {h}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
+                {hallTransferResult && (
+                  <>
+                    <div className={`text-[11px] font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      経由: {hallTransferResult.viaNote}
+                    </div>
+                    <div className={`${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                      {hallTransferResult.totalDistanceM > 0
+                        ? `約 ${hallTransferResult.totalDistanceM}m / 徒歩 ${hallTransferResult.estimatedMinutes}分目安`
+                        : '別のホールを選ぶと移動ルートが出ます'}
+                    </div>
+                  </>
+                )}
+
+                {transferFromHall.startsWith('南') && transferToHall.startsWith('東') && (
+                  <div className="pt-1 border-t border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1.5">
+                    <span className={`text-[10px] font-bold shrink-0 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                      南→東:
+                    </span>
+                    <div className="flex-1 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSouthToEastMode('bridge')}
+                        className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                          southToEastMode === 'bridge'
+                            ? 'bg-sky-600 border-sky-600 text-white'
+                            : isLight
+                              ? 'bg-slate-50 border-slate-300 text-slate-700'
+                              : 'bg-slate-800 border-slate-600 text-slate-300'
+                        }`}
+                      >
+                        2Fブリッジ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSouthToEastMode('outdoor')}
+                        className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                          southToEastMode === 'outdoor'
+                            ? 'bg-sky-600 border-sky-600 text-white'
+                            : isLight
+                              ? 'bg-slate-50 border-slate-300 text-slate-700'
+                              : 'bg-slate-800 border-slate-600 text-slate-300'
+                        }`}
+                      >
+                        西側外周
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : routeResult && routeResult.stops.length > 0 ? (
+              <>
+                {routeResult.hallOrder.length > 0 && (
+                  <div className={`text-[11px] font-semibold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
+                    順: {routeResult.hallOrder.join(' → ')}
+                  </div>
+                )}
+                <div className={`${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                  起点:{' '}
+                  <span className={`font-semibold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
+                    {routeResult.stops[0].circle.name}
+                  </span>
+                </div>
+                <div className={`${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  約 {routeResult.totalDistanceM}m / 徒歩 {routeResult.estimatedMinutes}分目安
+                </div>
+                {routeResult.hallOrder.some((h) => h.startsWith('南')) &&
+                  routeResult.hallOrder.some((h) => h.startsWith('東')) && (
+                    <div className="pt-1 border-t border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1.5">
+                      <span className={`text-[10px] font-bold shrink-0 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                        南→東:
+                      </span>
+                      <div className="flex-1 grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSouthToEastMode('bridge')}
+                          className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                            southToEastMode === 'bridge'
+                              ? 'bg-sky-600 border-sky-600 text-white'
+                              : isLight
+                                ? 'bg-slate-50 border-slate-300 text-slate-700'
+                                : 'bg-slate-800 border-slate-600 text-slate-300'
+                          }`}
+                        >
+                          2Fブリッジ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSouthToEastMode('outdoor')}
+                          className={`min-h-[32px] px-1.5 py-1 rounded text-[10px] font-bold border active:scale-95 ${
+                            southToEastMode === 'outdoor'
+                              ? 'bg-sky-600 border-sky-600 text-white'
+                              : isLight
+                                ? 'bg-slate-50 border-slate-300 text-slate-700'
+                                : 'bg-slate-800 border-slate-600 text-slate-300'
+                          }`}
+                        >
+                          西側外周
+                        </button>
+                      </div>
+                    </div>
+                  )}
+              </>
+            ) : (
+              <div className={`text-[11px] leading-snug ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                席をタップしてお気に入り登録すると巡回ルートが出ます。ホール間だけの移動は上の「ホール間移動」タブで確認できます。
               </div>
             )}
-          <div className={`mt-0.5 text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
-            ※棟間の一方通行・規制は時間で変動（現地誘導優先）
+
+            <div className={`text-[10px] ${isLight ? 'text-amber-800' : 'text-amber-300/90'}`}>
+              ※棟間の一方通行・規制は時間で変動（現地誘導優先）
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
         {/* Queue legend & 3-category switcher card when showQueues is active */}
         {showQueues && (

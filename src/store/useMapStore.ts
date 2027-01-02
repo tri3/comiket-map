@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { FavoriteCircle, FavoritesPayload, HallCalibration } from '../types';
 import { DEFAULT_WEST1_CALIBRATION } from '../lib/west1Geometry';
 import type { QueueCategoryId } from '../data/queues/c109';
-import type { SouthToEastMode } from '../lib/routeOptimizer';
+import type { HallTransferKey, SouthToEastMode } from '../lib/routeOptimizer';
 
 const STORAGE_KEY_CIRCLES = 'comiket-map:circles:v1';
 const STORAGE_KEY_CALIBRATION = 'comiket-map:west1-cal:v3';
@@ -15,6 +15,7 @@ export type DayFilter = 'all' | 2 | 3;
 export type BasemapMode = 'osm' | 'offline';
 export type OrientationMode = 'north' | 'south' | 'south_official';
 export type ThemeMode = 'dark' | 'light';
+export type RouteMode = 'favorites' | 'hall-transfer';
 
 interface MapStoreState {
   circles: FavoriteCircle[];
@@ -23,6 +24,9 @@ interface MapStoreState {
   searchQuery: string;
   showVisited: boolean;
   showRoute: boolean;
+  routeMode: RouteMode;
+  transferFromHall: HallTransferKey;
+  transferToHall: HallTransferKey;
   showQueues: boolean;
   activeQueueMode: QueueCategoryId | 'all';
   selectedQueueCategory: QueueCategoryId | null;
@@ -59,6 +63,10 @@ interface MapStoreState {
   setSearchQuery: (q: string) => void;
   setShowVisited: (v: boolean) => void;
   setShowRoute: (v: boolean) => void;
+  setRouteMode: (mode: RouteMode) => void;
+  setTransferFromHall: (hall: HallTransferKey) => void;
+  setTransferToHall: (hall: HallTransferKey) => void;
+  swapTransferHalls: () => void;
   setShowQueues: (v: boolean) => void;
   setActiveQueueMode: (mode: QueueCategoryId | 'all') => void;
   setSelectedQueueCategory: (id: QueueCategoryId | null) => void;
@@ -154,6 +162,9 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   searchQuery: '',
   showVisited: true,
   showRoute: false,
+  routeMode: 'favorites',
+  transferFromHall: '西1',
+  transferToHall: '東1',
   showQueues: false,
   activeQueueMode: 'southwest-morning',
   selectedQueueCategory: null,
@@ -312,7 +323,20 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   setDayFilter: (dayFilter) => set({ dayFilter }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setShowVisited: (showVisited) => set({ showVisited }),
-  setShowRoute: (showRoute) => set({ showRoute }),
+  setShowRoute: (showRoute) =>
+    set((state) => ({
+      showRoute,
+      routeMode:
+        showRoute && state.circles.length === 0 ? 'hall-transfer' : state.routeMode,
+    })),
+  setRouteMode: (routeMode) => set({ routeMode }),
+  setTransferFromHall: (transferFromHall) => set({ transferFromHall }),
+  setTransferToHall: (transferToHall) => set({ transferToHall }),
+  swapTransferHalls: () =>
+    set((state) => ({
+      transferFromHall: state.transferToHall,
+      transferToHall: state.transferFromHall,
+    })),
   setShowQueues: (showQueues) =>
     set((state) => ({
       showQueues,

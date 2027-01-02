@@ -20,6 +20,29 @@ export interface RouteResult {
 }
 
 export type SouthToEastMode = 'bridge' | 'outdoor';
+export type HallTransferKey = '西1' | '西2' | '南1' | '南2' | '東1' | '東2' | '東3' | '東7';
+
+export const HALL_TRANSFER_LIST: HallTransferKey[] = [
+  '西1',
+  '西2',
+  '南1',
+  '南2',
+  '東1',
+  '東2',
+  '東3',
+  '東7',
+];
+
+export interface HallTransferResult {
+  fromHall: HallTransferKey;
+  toHall: HallTransferKey;
+  pathLngLat: [number, number][];
+  fromLngLat: [number, number];
+  toLngLat: [number, number];
+  totalDistanceM: number;
+  estimatedMinutes: number;
+  viaNote: string;
+}
 
 export const SUPPORTED_HALLS = new Set(['西1', '西2', '南1', '南2', '東1', '東2', '東3', '東7']);
 
@@ -738,5 +761,104 @@ export function buildWest1Route(
     totalDistanceM: realMeters,
     estimatedMinutes,
     hallOrder,
+  };
+}
+
+function pickRepresentativeSpace(
+  hallKey: HallTransferKey,
+  spaceIndex: Map<string, SpaceMeta>
+): SpaceMeta | null {
+  const inHall: SpaceMeta[] = [];
+  for (const meta of spaceIndex.values()) {
+    if (meta.hallKey === hallKey && !meta.isWall) {
+      inHall.push(meta);
+    }
+  }
+  if (inHall.length === 0) return null;
+  let sumX = 0;
+  let sumY = 0;
+  for (const m of inHall) {
+    sumX += m.localX;
+    sumY += m.localY;
+  }
+  const cx = sumX / inHall.length;
+  const cy = sumY / inHall.length;
+  let best = inHall[0];
+  let bestDist = Infinity;
+  for (const m of inHall) {
+    const d = Math.hypot(m.localX - cx, m.localY - cy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = m;
+    }
+  }
+  return best;
+}
+
+function describeHallTransfer(
+  fromHall: HallTransferKey,
+  toHall: HallTransferKey,
+  southToEastMode: SouthToEastMode
+): string {
+  const isFromWest = fromHall.startsWith('西');
+  const isFromSouth = fromHall.startsWith('南');
+  const isFromEast = fromHall.startsWith('東');
+  const isToWest = toHall.startsWith('西');
+  const isToSouth = toHall.startsWith('南');
+  const isToEast = toHall.startsWith('東');
+
+  if (fromHall === toHall) return '同一ホール内';
+  if (isFromWest && isToEast) return '西1外 → 道路横断 → 東1海側（④）';
+  if (isFromEast && (isToWest || isToSouth)) return '東ガレリア → 2F連絡ブリッジ → アトリウム（③）';
+  if (isFromSouth && isToEast) {
+    return southToEastMode === 'bridge'
+      ? '南2横 → 2F外渡り廊下 → 連絡ブリッジ（⑩）'
+      : '南1裏通路 → 西1外 → 道路横断（④）';
+  }
+  if (isFromWest && isToSouth) return '西2右外回り（⑤）／中央通路';
+  if (isFromSouth && isToWest) return '南コンコース／西1裏通路';
+  if (fromHall === '東7' && isToEast) return '東7-C → 東ガレリア（①）';
+  if (isFromEast && toHall === '東7') return '東ガレリア（⑦）／海側・東8外回り（②）';
+  return '館内連絡通路';
+}
+
+export function buildHallTransferRoute(
+  fromHall: HallTransferKey,
+  toHall: HallTransferKey,
+  spaceIndex: Map<string, SpaceMeta>,
+  calibration: HallCalibration,
+  southToEastMode: SouthToEastMode = 'bridge'
+): HallTransferResult | null {
+  const fromMeta = pickRepresentativeSpace(fromHall, spaceIndex);
+  const toMeta = pickRepresentativeSpace(toHall, spaceIndex);
+  if (!fromMeta || !toMeta) return null;
+
+  if (fromHall === toHall) {
+    return {
+      fromHall,
+      toHall,
+      pathLngLat: [],
+      fromLngLat: [fromMeta.centerLng, fromMeta.centerLat],
+      toLngLat: [toMeta.centerLng, toMeta.centerLat],
+      totalDistanceM: 0,
+      estimatedMinutes: 0,
+      viaNote: '同一ホール内',
+    };
+  }
+
+  const seg = shortestAislePath(fromMeta, toMeta, southToEastMode);
+  const pathLngLat = seg.points.map(([x, y]) => localToLngLat(x, y, calibration));
+  const realMeters = Math.round(seg.realDist * calibration.scale);
+  const estimatedMinutes = Math.max(1, Math.round(realMeters / 45));
+
+  return {
+    fromHall,
+    toHall,
+    pathLngLat,
+    fromLngLat: [fromMeta.centerLng, fromMeta.centerLat],
+    toLngLat: [toMeta.centerLng, toMeta.centerLat],
+    totalDistanceM: realMeters,
+    estimatedMinutes,
+    viaNote: describeHallTransfer(fromHall, toHall, southToEastMode),
   };
 }
