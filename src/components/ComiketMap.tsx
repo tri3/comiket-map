@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
-import { ArrowLeftRight, Camera, Compass, Info, Moon, Sun, Users, Wifi, WifiOff, Route as RouteIcon, X } from 'lucide-react';
+import { ArrowLeftRight, Camera, Compass, Info, Moon, Navigation, Sun, Users, Wifi, WifiOff, Route as RouteIcon, X } from 'lucide-react';
 import { useMapStore } from '../store/useMapStore';
 import { generateWest1GeoData } from '../lib/west1Geometry';
 import { getCatalogColor, parseSpaceCode } from '../lib/spaceParser';
@@ -60,6 +60,8 @@ export function ComiketMap() {
   const dayFilter = useMapStore((s) => s.dayFilter);
   const showVisited = useMapStore((s) => s.showVisited);
   const showRoute = useMapStore((s) => s.showRoute);
+  const showDestinationMode = useMapStore((s) => s.showDestinationMode);
+  const setShowDestinationMode = useMapStore((s) => s.setShowDestinationMode);
   const routeMode = useMapStore((s) => s.routeMode);
   const setRouteMode = useMapStore((s) => s.setRouteMode);
   const transferFromHall = useMapStore((s) => s.transferFromHall);
@@ -1331,7 +1333,8 @@ export function ComiketMap() {
         </div>
       </div>
 
-      {/* Right-side floating map controls (thumb-reachable, safe-area aware for iPhone Dynamic Island) */}
+      {/* Right-side floating map controls (hidden in Destination Mode so text is the star) */}
+      {!showDestinationMode && (
       <div
         className="fixed right-3 z-20 flex flex-col gap-2"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
@@ -1451,6 +1454,16 @@ export function ComiketMap() {
 
         <button
           type="button"
+          onClick={() => setShowDestinationMode(true)}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 bg-slate-900/90 border-slate-700/80 text-slate-200"
+          title="今向かう席番と次の席番を大きく表示"
+        >
+          <Navigation className="w-4 h-4" />
+          <span>目的地</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setShowRoute(!showRoute)}
           className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
             showRoute
@@ -1563,8 +1576,10 @@ export function ComiketMap() {
           )}
         </button>
       </div>
+      )}
 
-      {/* Left-side floating info stack (safe-area aware so cards never overlap day tabs on iPhone) */}
+      {/* Left-side floating info stack (hidden in Destination Mode) */}
+      {!showDestinationMode && (
       <div
         className="fixed left-3 z-20 flex flex-col gap-2 max-w-[248px] max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)] overflow-y-auto pointer-events-none"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
@@ -1948,6 +1963,7 @@ export function ComiketMap() {
           </div>
         )}
       </div>
+      )}
 
       {styleError && basemapMode === 'offline' && (
         <div

@@ -24,6 +24,7 @@ interface MapStoreState {
   searchQuery: string;
   showVisited: boolean;
   showRoute: boolean;
+  showDestinationMode: boolean;
   routeMode: RouteMode;
   transferFromHall: HallTransferKey;
   transferToHall: HallTransferKey;
@@ -63,6 +64,7 @@ interface MapStoreState {
   setSearchQuery: (q: string) => void;
   setShowVisited: (v: boolean) => void;
   setShowRoute: (v: boolean) => void;
+  setShowDestinationMode: (v: boolean) => void;
   setRouteMode: (mode: RouteMode) => void;
   setTransferFromHall: (hall: HallTransferKey) => void;
   setTransferToHall: (hall: HallTransferKey) => void;
@@ -162,6 +164,7 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   searchQuery: '',
   showVisited: true,
   showRoute: false,
+  showDestinationMode: false,
   routeMode: 'favorites',
   transferFromHall: '西1',
   transferToHall: '東1',
@@ -328,6 +331,15 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
       showRoute,
       routeMode:
         showRoute && state.circles.length === 0 ? 'hall-transfer' : state.routeMode,
+    })),
+  setShowDestinationMode: (showDestinationMode) =>
+    set((state) => ({
+      showDestinationMode,
+      selectedSpaceKey: showDestinationMode ? null : state.selectedSpaceKey,
+      selectedQueueCategory: showDestinationMode ? null : state.selectedQueueCategory,
+      selectedCosplayId: showDestinationMode ? null : state.selectedCosplayId,
+      showListDrawer: showDestinationMode ? false : state.showListDrawer,
+      showCalibration: showDestinationMode ? false : state.showCalibration,
     })),
   setRouteMode: (routeMode) => set({ routeMode }),
   setTransferFromHall: (transferFromHall) => set({ transferFromHall }),

@@ -17,6 +17,9 @@ const ListDrawer = lazy(() =>
 const CalibrationPanel = lazy(() =>
   import('./components/CalibrationPanel').then((m) => ({ default: m.CalibrationPanel }))
 );
+const DestinationOverlay = lazy(() =>
+  import('./components/DestinationOverlay').then((m) => ({ default: m.DestinationOverlay }))
+);
 
 export function App() {
   const hydrate = useMapStore((s) => s.hydrate);
@@ -26,6 +29,7 @@ export function App() {
   const selectedCosplayId = useMapStore((s) => s.selectedCosplayId);
   const showListDrawer = useMapStore((s) => s.showListDrawer);
   const showCalibration = useMapStore((s) => s.showCalibration);
+  const showDestinationMode = useMapStore((s) => s.showDestinationMode);
   const designParam =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('design')
@@ -53,14 +57,15 @@ export function App() {
       }`}
     >
       <ComiketMap />
-      <TopBar />
-      <FirstVisitGuide />
-      <BottomSheet />
+      {!showDestinationMode && <TopBar />}
+      {!showDestinationMode && <FirstVisitGuide />}
+      {!showDestinationMode && <BottomSheet />}
       <Suspense fallback={null}>
-        {selectedQueueCategory && <QueueBottomSheet />}
-        {selectedCosplayId && <CosplayBottomSheet />}
-        {showCalibration && <CalibrationPanel />}
-        {showListDrawer && <ListDrawer />}
+        {showDestinationMode && <DestinationOverlay />}
+        {!showDestinationMode && selectedQueueCategory && <QueueBottomSheet />}
+        {!showDestinationMode && selectedCosplayId && <CosplayBottomSheet />}
+        {!showDestinationMode && showCalibration && <CalibrationPanel />}
+        {!showDestinationMode && showListDrawer && <ListDrawer />}
       </Suspense>
     </main>
   );
