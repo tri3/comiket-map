@@ -98,6 +98,20 @@ export function ComiketMap() {
   const [showRouteClearConfirm, setShowRouteClearConfirm] = useState(false);
   const [dontAskRouteClearAgain, setDontAskRouteClearAgain] = useState(false);
   const [rightMenuCollapsed, setRightMenuCollapsed] = useState(false);
+  const [leftMenuCollapsed, setLeftMenuCollapsed] = useState(false);
+  const hasLeftMenu = showRoute || showQueues || showCosplay;
+
+  // Auto-tuck side menus when entering Destination Mode so text stays uncluttered,
+  // while keeping their edge triangle handles ready to pull out anytime.
+  useEffect(() => {
+    if (showDestinationMode) {
+      setRightMenuCollapsed(true);
+      setLeftMenuCollapsed(true);
+    } else {
+      setRightMenuCollapsed(false);
+      setLeftMenuCollapsed(false);
+    }
+  }, [showDestinationMode]);
 
   const handleRequestClearRoute = () => {
     try {
@@ -1334,11 +1348,14 @@ export function ComiketMap() {
         </div>
       </div>
 
-      {/* Right-side floating map controls with triangle collapse handle (hidden in Destination Mode) */}
-      {!showDestinationMode && (
+      {/* Right-side floating map controls with triangle collapse handle (available in Destination Mode too) */}
       <div
-        className="fixed right-0 z-20 flex items-center pointer-events-none"
-        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+        className="fixed right-0 z-30 flex items-center pointer-events-none"
+        style={{
+          top: showDestinationMode
+            ? 'calc(env(safe-area-inset-top, 0px) + 188px)'
+            : 'calc(env(safe-area-inset-top, 0px) + 104px)',
+        }}
       >
         {/* Triangle tab to tuck/expand the right-side menu */}
         <button
@@ -1366,7 +1383,11 @@ export function ComiketMap() {
         </button>
 
         <div
-          className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-hidden ${
+          className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-y-auto overflow-x-hidden ${
+            showDestinationMode
+              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-280px)]'
+              : 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-130px)]'
+          } ${
             rightMenuCollapsed
               ? 'max-w-0 opacity-0 pr-0 pointer-events-none'
               : 'max-w-[140px] opacity-100 pl-1 pr-3 pointer-events-auto'
@@ -1487,8 +1508,12 @@ export function ComiketMap() {
 
         <button
           type="button"
-          onClick={() => setShowDestinationMode(true)}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 bg-slate-900/90 border-slate-700/80 text-slate-200"
+          onClick={() => setShowDestinationMode(!showDestinationMode)}
+          className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+            showDestinationMode
+              ? 'bg-[#d95f02] border-[#d95f02] text-white'
+              : 'bg-slate-900/90 border-slate-700/80 text-slate-200'
+          }`}
           title="今向かう席番と次の席番を大きく表示"
         >
           <Navigation className="w-4 h-4" />
@@ -1497,7 +1522,11 @@ export function ComiketMap() {
 
         <button
           type="button"
-          onClick={() => setShowRoute(!showRoute)}
+          onClick={() => {
+            const next = !showRoute;
+            setShowRoute(next);
+            if (next && !showDestinationMode) setLeftMenuCollapsed(false);
+          }}
           className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
             showRoute
               ? 'bg-sky-600/90 border-sky-400 text-white'
@@ -1610,14 +1639,28 @@ export function ComiketMap() {
         </button>
         </div>
       </div>
-      )}
 
-      {/* Left-side floating info stack (hidden in Destination Mode) */}
-      {!showDestinationMode && (
+      {/* Left-side floating info stack with triangle collapse handle (shown only when a left card is active) */}
+      {hasLeftMenu && (
       <div
-        className="fixed left-3 z-20 flex flex-col gap-2 max-w-[248px] max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)] overflow-y-auto pointer-events-none"
-        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 104px)' }}
+        className="fixed left-0 z-20 flex items-center pointer-events-none"
+        style={{
+          top: showDestinationMode
+            ? 'calc(env(safe-area-inset-top, 0px) + 188px)'
+            : 'calc(env(safe-area-inset-top, 0px) + 104px)',
+        }}
       >
+        <div
+          className={`flex flex-col gap-2 transition-all duration-200 ease-out overflow-y-auto overflow-x-hidden ${
+            showDestinationMode
+              ? 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-280px)]'
+              : 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-140px)]'
+          } ${
+            leftMenuCollapsed
+              ? 'max-w-0 opacity-0 pl-0 pr-0 pointer-events-none'
+              : 'max-w-[260px] opacity-100 pl-3 pr-1 pointer-events-auto'
+          }`}
+        >
         {/* Route summary / hall-transfer card when route is active */}
         {showRoute && (
           <div
@@ -1996,6 +2039,32 @@ export function ComiketMap() {
             </button>
           </div>
         )}
+        </div>
+
+        {/* Triangle tab to tuck/expand the left-side menu (shown only when left menu is active) */}
+        <button
+          type="button"
+          onClick={() => setLeftMenuCollapsed((v) => !v)}
+          aria-label={leftMenuCollapsed ? '左メニューを開く' : '左メニューを左端にたたむ'}
+          title={leftMenuCollapsed ? '左メニューを開く' : '左メニューを左端にたたむ'}
+          className="pointer-events-auto min-w-[44px] min-h-[52px] flex items-center justify-start pl-0 active:scale-95"
+        >
+          <span
+            className={`w-7 h-12 flex items-center justify-center rounded-r-lg border border-l-0 shadow-md backdrop-blur ${
+              isLight
+                ? 'bg-white/95 border-[#1b365d]/60 text-[#1b365d]'
+                : 'bg-slate-900/92 border-slate-600 text-slate-100'
+            }`}
+          >
+            <svg viewBox="0 0 12 18" className="w-3 h-4 fill-current" aria-hidden="true">
+              {leftMenuCollapsed ? (
+                <polygon points="2,1 10,9 2,17" />
+              ) : (
+                <polygon points="10,1 2,9 10,17" />
+              )}
+            </svg>
+          </span>
+        </button>
       </div>
       )}
 
