@@ -25,6 +25,7 @@ export function DestinationOverlay() {
 
   const [skippedIds, setSkippedIds] = useState<number[]>([]);
   const [undoStack, setUndoStack] = useState<number[]>([]);
+  const [pinnedId, setPinnedId] = useState<number | null>(null);
 
   const west1Geo = useMemo(() => generateWest1GeoData(calibration), [calibration]);
 
@@ -57,8 +58,61 @@ export function DestinationOverlay() {
     skippedIds,
   ]);
 
-  const currentStop = orderedStops[0] ?? null;
-  const nextStop = orderedStops[1] ?? null;
+  const displayStops = useMemo(() => {
+    if (pinnedId === null) return orderedStops;
+    const idx = orderedStops.findIndex((s) => s.circle.id === pinnedId);
+    if (idx <= 0) return orderedStops;
+    return [orderedStops[idx], ...orderedStops.slice(0, idx), ...orderedStops.slice(idx + 1)];
+  }, [orderedStops, pinnedId]);
+
+  const currentStop = displayStops[0] ?? null;
+
+  // Bottom 2-row box:
+  // - Top row: next unvisited priority stop (if any)
+  // - Bottom row: next seat (preferring nearest same-hall non-priority stop when nextStop is priority, else nextStop)
+  const { nextPriorityStop, nextSeatStop } = useMemo(() => {
+    const rest = displayStops.slice(1);
+    if (rest.length === 0) {
+      return { nextPriorityStop: null, nextSeatStop: null };
+    }
+    const priStop = rest.find((s) => s.circle.priority) ?? null;
+
+    if (!priStop) {
+      return { nextPriorityStop: null, nextSeatStop: rest[0] };
+    }
+
+    // Find a distinct "next seat" for the bottom row
+    const nonPri = rest.filter((s) => s.circle.id !== priStop.circle.id);
+    if (nonPri.length === 0) {
+      return { nextPriorityStop: priStop, nextSeatStop: null };
+    }
+
+    // If route's immediate next is NOT the priority stop, use it directly
+    if (rest[0].circle.id !== priStop.circle.id) {
+      return { nextPriorityStop: priStop, nextSeatStop: rest[0] };
+    }
+
+    // Otherwise (route's next IS the priority stop), pick the nearest same-hall non-priority seat if available, else next in route
+    if (currentStop) {
+      let bestNear = null as (typeof nonPri)[number] | null;
+      let bestDist = Infinity;
+      for (const cand of nonPri) {
+        if (cand.meta.hallKey !== currentStop.meta.hallKey) continue;
+        const d =
+          Math.abs(cand.meta.localX - currentStop.meta.localX) +
+          Math.abs(cand.meta.localY - currentStop.meta.localY);
+        if (d < bestDist) {
+          bestDist = d;
+          bestNear = cand;
+        }
+      }
+      if (bestNear) {
+        return { nextPriorityStop: priStop, nextSeatStop: bestNear };
+      }
+    }
+
+    return { nextPriorityStop: priStop, nextSeatStop: nonPri[0] };
+  }, [displayStops, currentStop]);
 
   // Gently pan the background map to the current destination so map serves as location context
   useEffect(() => {
@@ -77,12 +131,14 @@ export function DestinationOverlay() {
     toggleVisited(id);
     setUndoStack((prev) => [...prev.slice(-9), id]);
     setSkippedIds((prev) => prev.filter((x) => x !== id));
+    setPinnedId(null);
   };
 
   const handleSkip = () => {
-    if (!currentStop || orderedStops.length <= 1) return;
+    if (!currentStop || displayStops.length <= 1) return;
     const id = currentStop.circle.id;
     setSkippedIds((prev) => [...prev.filter((x) => x !== id), id]);
+    setPinnedId(null);
   };
 
   const handleUndo = () => {
@@ -93,16 +149,12 @@ export function DestinationOverlay() {
       toggleVisited(lastId);
     }
     setUndoStack((prev) => prev.slice(0, -1));
+    setPinnedId(null);
   };
 
-  const handleFocusNext = () => {
-    if (!nextStop) return;
-    useMapStore.setState((state) => ({
-      focusRequest: {
-        spaceKey: nextStop.meta.spaceKey,
-        seq: (state.focusRequest?.seq ?? 0) + 1,
-      },
-    }));
+  const handlePickDestination = (circleId: number) => {
+    setPinnedId(circleId);
+    setSkippedIds((prev) => prev.filter((x) => x !== circleId));
   };
 
   const totalDayCount = dayCircles.length;
@@ -269,68 +321,79 @@ export function DestinationOverlay() {
         </div>
       </div>
 
-      {/* BOTTOM: Next destination preview (slightly smaller, tap to peek on map) */}
-      {nextStop && (
+      {/* BOTTOM: Single unified 2-row box (Top: next priority seat, Bottom: next seat), centered block with left-aligned rows & distinct seat font colors */}
+      {(nextPriorityStop || nextSeatStop) && (
         <div
           className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none"
           style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
         >
-          <button
-            type="button"
-            onClick={handleFocusNext}
-            className={`pointer-events-auto w-full mx-auto max-w-lg min-h-[56px] rounded-xl border-2 px-4 py-2.5 shadow-xl flex items-center justify-between gap-3 text-left active:scale-[0.99] ${
-              nextStop.circle.priority && priorityFirstRoute
-                ? isLight
-                  ? 'bg-white/97 border-[#d95f02] text-slate-900'
-                  : 'bg-slate-900/96 border-amber-400 text-slate-100'
-                : isLight
-                  ? 'bg-white/96 border-slate-300 text-slate-900'
-                  : 'bg-slate-900/95 border-slate-600 text-slate-100'
+          <div
+            className={`pointer-events-auto w-full mx-auto max-w-lg rounded-xl border-2 px-3 py-1.5 shadow-xl ${
+              isLight
+                ? 'bg-white/97 border-[#1b365d]/75 text-slate-900'
+                : 'bg-slate-900/96 border-slate-600 text-slate-100'
             }`}
           >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
-                    isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
-                  }`}
+            <div className="mx-auto w-fit max-w-full flex flex-col divide-y divide-slate-200/80 dark:divide-slate-700/80">
+              {nextPriorityStop && (
+                <button
+                  type="button"
+                  onClick={() => handlePickDestination(nextPriorityStop.circle.id)}
+                  className="min-h-[44px] py-1.5 px-1 flex items-center gap-2.5 text-left active:opacity-75"
+                  title="タップしてこの最優先席を今の目的地にする"
                 >
-                  次の席
-                </span>
-                <span
-                  className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: getCatalogColor(nextStop.circle.color) }}
-                />
-                <span
-                  className={`text-2xl font-black tracking-tight leading-none ${
-                    isLight ? 'text-[#1b365d]' : 'text-sky-200'
-                  }`}
-                >
-                  {formatReadableSpace(nextStop.circle.space)}
-                </span>
-                {nextStop.circle.priority && (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#d95f02] text-white shrink-0">
-                    <Star className="w-3 h-3 fill-white shrink-0" />
-                    <span>{priorityFirstRoute ? '最優先へ先に移動' : '最優先'}</span>
+                  <span className="w-[74px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded bg-[#d95f02] text-white">
+                    ★ 次の最優先
                   </span>
-                )}
-              </div>
-              <div
-                className={`mt-1 text-xs font-semibold truncate ${
-                  isLight ? 'text-slate-600' : 'text-slate-400'
-                }`}
-              >
-                {nextStop.circle.name}
-              </div>
+                  <span
+                    className={`text-xl sm:text-2xl font-black tracking-tight leading-none shrink-0 ${
+                      isLight ? 'text-[#d95f02]' : 'text-amber-300'
+                    }`}
+                  >
+                    {formatReadableSpace(nextPriorityStop.circle.space)}
+                  </span>
+                  <span
+                    className={`text-xs font-semibold truncate max-w-[130px] sm:max-w-[180px] ${
+                      isLight ? 'text-slate-600' : 'text-slate-300'
+                    }`}
+                  >
+                    {nextPriorityStop.circle.name}
+                  </span>
+                </button>
+              )}
+
+              {nextSeatStop && (
+                <button
+                  type="button"
+                  onClick={() => handlePickDestination(nextSeatStop.circle.id)}
+                  className="min-h-[44px] py-1.5 px-1 flex items-center gap-2.5 text-left active:opacity-75"
+                  title="タップしてこの席を今の目的地にする"
+                >
+                  <span
+                    className={`w-[74px] shrink-0 text-center text-[10px] font-black px-1.5 py-0.5 rounded ${
+                      isLight ? 'bg-[#1b365d] text-white' : 'bg-sky-700 text-white'
+                    }`}
+                  >
+                    次の席
+                  </span>
+                  <span
+                    className={`text-xl sm:text-2xl font-black tracking-tight leading-none shrink-0 ${
+                      isLight ? 'text-[#1b365d]' : 'text-sky-200'
+                    }`}
+                  >
+                    {formatReadableSpace(nextSeatStop.circle.space)}
+                  </span>
+                  <span
+                    className={`text-xs font-semibold truncate max-w-[130px] sm:max-w-[180px] ${
+                      isLight ? 'text-slate-600' : 'text-slate-300'
+                    }`}
+                  >
+                    {nextSeatStop.circle.name}
+                  </span>
+                </button>
+              )}
             </div>
-            <span
-              className={`shrink-0 text-[11px] font-bold ${
-                isLight ? 'text-slate-500' : 'text-slate-400'
-              }`}
-            >
-              位置を見る
-            </span>
-          </button>
+          </div>
         </div>
       )}
     </>
